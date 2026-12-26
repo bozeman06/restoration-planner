@@ -30,9 +30,12 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 ## Security
 - AES-256-GCM encryption. PIN, password and backup password go through PBKDF2-SHA-256 with 600,000 rounds.
 - With no PIN or password set, data is still encrypted, but anyone using that browser can open the app.
+- Reports, backups, saved copies, synced files and connecting Dropbox all ask for the PIN or password first.
+- Changing the backup password also changes the encryption key. Other devices ask for the new password once.
+- Do not host other sites on the same github.io address: they would share this app's browser storage.
 - Forgotten PINs and passwords cannot be recovered. Keep a backup and write down its password.
 - CSV and PDF exports are not encrypted.
 
 ## Change the app
-`npm install`, edit `src/`, `npm run build` (writes `docs/`, needs Chrome), `npm test`.
+`npm install`, edit `src/`, `npm run build` (writes `docs/`, needs Chrome), `npm test`. `test/security.mjs` holds the attack tests.
 PDF output uses jsPDF and jsPDF-AutoTable (MIT). The PDF reader is PDF.js (Apache 2.0).
