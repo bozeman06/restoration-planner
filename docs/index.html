@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-4UxWWQTnYfc+q6oxIpgjOJV/Wqd1l6lMRka/y8zLqFk=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-RIX+FqHyeHQjY1yIW5dVGPp71Pe/O5IaEwkpBBnXTb8=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -101,7 +101,7 @@ dialog{border:0;padding:0;background:none;color:inherit;max-width:none;max-heigh
 #toast.show{visibility:visible;opacity:1}#toast button{text-decoration:underline;padding:.3rem}
 @media(max-width:719px){.brand{display:none}.gate .brand{display:block}.box>.actions button{padding-inline:.8rem}.switch{margin:0;flex:1}.switch select{flex:1;max-width:none}.top:not(:has(.switch)) .brand{display:block}
 dialog:not(:has(>.small)){margin:auto 0 0;width:100vw}dialog:not(:has(>.small)) .box{border-radius:12px 12px 0 0;max-height:calc(100dvh - 1rem)}.box>.actions{padding-bottom:calc(.8rem + env(safe-area-inset-bottom))}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){nav button{font-size:.62rem}.fields{grid-template-columns:1fr}}
+@media(max-width:360px){.fields{grid-template-columns:1fr}}
 @media(min-width:720px){.tags{grid-template-columns:3fr 2fr}.open main{padding:1.75rem 2rem 3rem;margin-left:184px}
 nav{inset:0 auto 0 0;top:calc(61px + env(safe-area-inset-top));width:184px;flex-direction:column;border:0;border-right:1px solid var(--line);padding:1rem .6rem}nav button{flex:none;height:46px;letter-spacing:0;flex-direction:row;justify-content:flex-start;gap:.7rem;padding:0 .8rem;border-radius:6px;font-size:1rem}nav [aria-current]{box-shadow:none;background:var(--soft)}
 .filters{grid-template-columns:1fr auto auto}.filters input{grid-column:auto}.parts li{grid-template-columns:minmax(0,2.2fr) minmax(0,1.6fr) 8rem 9rem}.videos li{grid-template-columns:minmax(0,1fr) auto}.pcost{grid-area:auto}
@@ -125,7 +125,19 @@ dialog:has(>.viewer){width:100vw;height:100dvh;margin:0!important;max-width:none
 .parts.inv li,.allmanuals li{grid-template-columns:minmax(0,1fr) auto}.inv .pname .name{font-weight:700}.facts{grid-column:1/-1;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.4rem 1rem}.facts dd{font-size:.95rem}
 .manuals{grid-column:1/-1}.manuals ul{list-style:none;margin:0 0 .3rem;padding:0}.parts.inv .manuals ul li{border:0;padding:.1rem 0;grid-template-columns:minmax(0,1fr) auto auto}.manual{display:inline-flex;align-items:center;gap:.5rem;padding:0;color:var(--accent);text-align:left;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;min-height:40px}.allmanuals .meta{grid-row:2;grid-column:1}.allmanuals .link{grid-row:1/3;grid-column:2}
 @media(max-width:719px){.vicon.big{width:56px;height:56px}.vicon.big .icon{width:44px;height:44px}h1{font-size:1.75rem}.switch .vicon{width:34px}}
-@media(max-width:340px){nav button{font-size:.56rem}}
+
+:root{--rent:#fff0c4;--rentline:#d9ad3c;--rentink:#4a3500}:root[data-theme=dark]{--rent:#2f270f;--rentline:#7a6222;--rentink:#ffdf94}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--rent:#2f270f;--rentline:#7a6222;--rentink:#ffdf94}}
+.rentals{background:var(--rent);border:1px solid var(--rentline);border-radius:10px;padding:1rem;margin:2.25rem 0 1rem}.rentals h2,.rentals .meta,.rentals .pnotes{color:var(--rentink)}.rentals .parts{background:none;border:0;border-top:1px solid var(--rentline);border-radius:0;margin-top:.8rem}.rentals .parts li{padding:.8rem 0}.rentals .parts li+li{border-color:var(--rentline)}
+.rentals a,.rentals .plain{color:var(--rentink)}.rentals .plain{border-color:currentColor}.rentals .status{background:none;border:1px solid var(--rentline);color:var(--rentink)}.late{display:block;color:var(--danger)}
+.switchrow{display:flex;align-items:center;gap:.7rem;min-height:44px;cursor:pointer;position:relative;width:fit-content}.switchrow input{position:absolute;z-index:1;opacity:0;width:52px;height:44px;margin:0;cursor:pointer}.track{width:52px;height:30px;border-radius:15px;background:var(--muted);position:relative;flex:none}.track::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
+:checked+.track{background:#12594a}:checked+.track::after{translate:22px 0}.switchrow :focus-visible+.track{outline:3px solid var(--accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}.chips button{min-height:38px;padding:.2rem .75rem;border-color:var(--line);font-weight:500;font-size:.92rem}.chips [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.shops li{align-items:start}.parts.shops>li{grid-template-columns:auto minmax(0,1fr) auto}.parts .tagsrow{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem;padding:0;margin:.25rem 0 .4rem}.parts .tagsrow li{display:block;border:0;background:var(--soft);border-radius:5px;padding:.1rem .55rem;font-size:.88rem}
+.shops .iconbtn .vicon.big{width:56px;height:56px}.shops .iconbtn .vicon.big .icon{width:38px;height:38px;stroke-width:1.5}.iconbtn{border-radius:8px}
+.moremenu>button:not(.plain){display:flex;align-items:center;gap:.8rem;border-color:var(--line);text-align:left}.moremenu [aria-current]{background:var(--soft);color:var(--accent)}.icon path[d^="M5 12h.01"]{stroke-width:3.4}
+@media(max-width:719px){nav .sec{display:none}nav button{font-size:.76rem}.shops .contact{gap:.2rem 1rem}}@media(max-width:340px){nav button{font-size:.7rem}}
+@media(min-width:720px){.morebtn{display:none}.filters.two{grid-template-columns:1fr auto}}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -632,10 +644,13 @@ const FIELDS = {
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
   inventory: ['vehicleId', 'partId', 'name', 'category', 'brand', 'model', 'serial', 'location', 'installed', 'installer',
     'warranty', 'source', 'url', 'notes', 'created'],
+  rental: ['vehicleId', 'name', 'status', 'company', 'contact', 'phone', 'email', 'address', 'url', 'pickup', 'due', 'cost', 'deposit', 'notes', 'created'],
+  // Mechanics and towing companies are shared by every vehicle, so they carry no vehicleId.
+  shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
   // An uploaded photo, video or PDF. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created']
 };
-const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'created', 'size', 'chunks', 'thumb']);
+const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'deposit', 'created', 'size', 'chunks', 'thumb']);
 
 function cleanRecord(r) {
   if (!r || typeof r !== 'object' || !Object.hasOwn(FIELDS, r.t) || !/^[\w-]{8,64}$/.test(r.id) || !Number.isFinite(r.u)) return null;
@@ -869,6 +884,10 @@ function totals(parts) {
   for (const p of parts) { const n = lineTotal(p); all += n; if (BOUGHT.has(p.status)) bought += n; }
   return { all, bought, left: all - bought };
 }
+const rentalTotal = list => list.reduce((t, r) => t + (r.cost || 0), 0);
+const withRentals = () => Vault.prefs.rentals !== false;
+const sortRentals = list => list.sort((a, b) => (a.pickup || '9').localeCompare(b.pickup || '9') || a.name.localeCompare(b.name));
+const sortShops = list => list.sort((a, b) => a.name.localeCompare(b.name));
 function money(cents) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: Vault.prefs.currency || 'USD' }).format((cents || 0) / 100);
 }
@@ -894,13 +913,15 @@ function vehicleValue(v, k) {
 const REPORTS = {
   parts: ['Parts list', 'Every part with quantity, price, source and link'],
   tobuy: ['Still to buy', 'Only the parts marked Needed'],
+  rentals: ['Tool rentals', 'Tools to rent, with dates, costs and rental companies'],
   pricing: ['Pricing summary', 'Costs by category, set against your budget'],
   source: ['Cost by source', 'What you are spending at each supplier'],
   vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
   owners: ['Owner history', 'Previous owners and contact details'],
   inventory: ['Current inventory', 'Installed parts and equipment, with their manuals'],
   videos: ['Video library', 'Saved videos with their links'],
-  full: ['Full project report', 'All of the above in one file']
+  full: ['Full project report', 'Everything about the vehicle in one file'],
+  shops: ['Mechanics and towing', 'Your trusted contacts and their services']
 };
 const T = (h, w) => ({ h, w }), M = h => ({ h, money: true, right: true }), N = h => ({ h, right: true });
 
@@ -927,9 +948,9 @@ function buildReport(type, vehicles) {
       foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
   };
   const budgetTable = () => sections.push({
-    heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), M('Purchase + parts'), M('Parts budget'), M('Budget left')],
-    rows: vehicles.map(v => { const t = totals(Vault.list('part', v.id)).all;
-      return [vehicleName(v), v.cost ?? null, t, (v.cost || 0) + t, v.budget ?? null, v.budget == null ? null : v.budget - t]; })
+    heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), ...(withRentals() ? [M('Tool rentals')] : []), M('Total'), M('Budget'), M('Budget left')],
+    rows: vehicles.map(v => { const p = totals(Vault.list('part', v.id)).all, r = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, t = p + r;
+      return [vehicleName(v), v.cost ?? null, p, ...(withRentals() ? [r] : []), (v.cost || 0) + t, v.budget ?? null, v.budget == null ? null : v.budget - t]; })
   });
   const vehicleTable = () => {
     for (const v of vehicles) sections.push({
@@ -943,6 +964,15 @@ function buildReport(type, vehicles) {
     empty: 'No owners entered yet.'
   });
 
+  const rentalTable = () => { const list = sortRentals(get('rental')); sections.push({
+    heading: 'Tool rentals', cols: [...vcol, T('Tool'), T('Status'), T('Pickup'), T('Return'), M('Cost'), M('Deposit'), T('Company'), T('Contact'), T('Address'), T('Link'), T('Notes')],
+    rows: list.map(o => [...vval(o), o.name, o.status || 'Planned', niceDate(o.pickup), niceDate(o.due), o.cost ?? null, o.deposit ?? null, o.company || '', [o.contact, o.phone, o.email].filter(Boolean).join('\n'), o.address || '', o.url || '', o.notes || '']),
+    foot: [...pad, 'Total', '', '', '', rentalTotal(list), '', '', '', '', '', ''], empty: 'No tool rentals entered yet.'
+  }); };
+  const shopTable = () => { for (const [kind, title] of SHOP_KINDS) sections.push({
+    heading: title, cols: [T('Business'), T('Services'), T('Contact'), T('Phone'), T('Email'), T('Address'), T('Hours'), T('Website'), T('Notes')],
+    rows: sortShops(Vault.list('shop').filter(o => shopKind(o) === kind)).map(o => [o.name, o.services || '', o.contact || '', o.phone || '', o.email || '', o.address || '', o.hours || '', o.url || '', o.notes || '']), empty: 'None entered yet.'
+  }); };
   const inventoryTable = () => sections.push({
     heading: 'Current inventory', cols: [...vcol, T('Item'), T('Category'), T('Brand'), T('Model'), T('Serial'), T('Location'), T('Installed'), T('Warranty until'), T('Manuals'), T('Link'), T('Notes')],
     rows: get('inventory').sort((a, b) => (a.category || '\uffff').localeCompare(b.category || '\uffff') || a.name.localeCompare(b.name)).map(o => [...vval(o), o.name, o.category || '', o.brand || '', o.model || '', o.serial || '', o.location || '',
@@ -959,12 +989,14 @@ function buildReport(type, vehicles) {
   if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
   if (type === 'vehicle') vehicleTable();
   if (type === 'owners') ownerTable();
+  if (type === 'rentals') rentalTable();
+  if (type === 'shops') shopTable();
   if (type === 'inventory') inventoryTable();
   if (type === 'videos') videoTable();
   if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
-    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); inventoryTable(); ownerTable(); videoTable(); }
+    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); rentalTable(); inventoryTable(); ownerTable(); videoTable(); }
 
-  return { title: REPORTS[type][0], subject: multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
+  return { title: REPORTS[type][0], subject: type === 'shops' ? 'Shared contacts' : multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
 }
 function sortOwners(list) { return list.sort((a, b) => (b.from || b.to || '').localeCompare(a.from || a.to || '')); }
 
@@ -1105,6 +1137,19 @@ const ICONS = {
   v_motorcycle: 'M2.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M15.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M5.5 16l3.6-5.2h5.4M7 7.5h2.6l2.9 8.5h-2.8M12.5 16l3.2-5.2h4M18.5 16l-2.8-5.2',
   v_bigrig: 'M4.5 17H2.5v-4.2l2-.8 1.2-4.5h3.8V17H8.5M9.5 14.5h12V17H20.5M12.5 17h4M11.5 14.5V5h10v9.5M4.5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12.5 17a2 2 0 0 0 4 0M16.5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M9.5 11.8H4.6',
   v_tractor: 'M3.5 17.3a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12 15a4.3 4.3 0 1 0 8.6 0 4.3 4.3 0 0 0-8.6 0M7.5 17.3h5M4.2 15.3v-4h7.3V5h6.3l.8 5.8M11.5 11.3l1.7 1M7 11.3V7.5M16.3 15h.01',
+  shops: 'M4 10.5V20h16v-9.5M3 7l1.8-3.5h14.4L21 7a2.6 2.6 0 0 1-4.5 1.6A2.9 2.9 0 0 1 12 8.7a2.9 2.9 0 0 1-4.5-.1A2.6 2.6 0 0 1 3 7M9.5 20v-5.5h5V20',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  s_wrench: 'M14.7 6.3a4 4 0 0 0-5.2 5.2L3.6 17.4a2.1 2.1 0 0 0 3 3l5.9-5.9a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.6-.6-2.5z',
+  s_tire: 'M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 0 0-17 0M7.5 12a4.5 4.5 0 1 0 9 0 4.5 4.5 0 0 0-9 0M12 7.5v3M16.3 10.6l-2.9 1M14.6 15.6l-1.7-2.4M9.4 15.6l1.7-2.4M7.7 10.6l2.9 1',
+  s_gear: 'M8.8 12a3.2 3.2 0 1 0 6.4 0 3.2 3.2 0 0 0-6.4 0M10.6 3.5h2.8l.5 2.4 1.9.8 2.1-1.4 2 2-1.4 2.1.8 1.9 2.4.5v2.8l-2.4.5-.8 1.9 1.4 2.1-2 2-2.1-1.4-1.9.8-.5 2.4h-2.8l-.5-2.4-1.9-.8-2.1 1.4-2-2 1.4-2.1-.8-1.9-2.4-.5v-2.8l2.4-.5.8-1.9-1.4-2.1 2-2 2.1 1.4 1.9-.8z',
+  s_engine: 'M6.5 9h3V7h5v2h2l2 2.5V11h2.5v6H18.500v-1.500L16.500 18h-7l-2-2h-1zM3.500 10v5M3.500 12.500h3M9.500 4.800h5M12 4.800V7',
+  s_brake: 'M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0M9.500 12a2.500 2.500 0 1 0 5 0 2.500 2.500 0 0 0-5 0M12 6.500h.01M17.200 10.300h.01M15.200 16.500h.01M8.800 16.500h.01M6.800 10.300h.01',
+  s_bolt: 'M13 3L5.500 13.500H11L10 21l7.500-10.500H12z',
+  s_paint: 'M4 4.500h12v5H4zM16 7h3.500v5H11v2.500M9.500 14.500h3v6h-3z',
+  s_body: 'M3.500 13l2-5.500h8L17 12l3.500 1v4h-17zM10 7.500V12M3.500 12.500H17M7 15h2',
+  s_glass: 'M6.500 6h11l3 11.500h-17zM10.500 9.500L8 14M14 9.500l-1.500 3',
+  s_oil: 'M12 3.500c3.500 4.300 5.500 7.200 5.500 10a5.500 5.500 0 0 1-11 0c0-2.800 2-5.700 5.500-10M9.500 14a2.500 2.500 0 0 0 2.500 2.500',
+  s_tow: 'M4.500 17H2.500v-4l1.800-.5L6 8.500h4V17H8.500M10 14.500h11.500V17H20.500M12.500 17h4M11 14.500L19 5.500v3.500a1.200 1.200 0 1 1-1.200 1.200M4.500 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M16.500 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
   link: 'M9 15l6-6M8 11l-2.2 2.2a3.5 3.5 0 0 0 5 5L13 16M11 8l2.2-2.2a3.5 3.5 0 0 1 5 5L16 13'
 };
 function icon(name) {
@@ -1113,8 +1158,10 @@ function icon(name) {
   p.setAttribute('d', ICONS[name]); s.append(p); return s;
 }
 
-const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
-const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['settings', 'Settings']];
+const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
+const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
+// Phones show these in the bottom bar and keep the rest under More.
+const MAIN_TABS = new Set(['vehicle', 'parts', 'inventory', 'shops']);
 const STATUSES = ['Needed', 'Ordered', 'Received', 'Installed'];
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
@@ -1189,6 +1236,9 @@ function askSecret({ title, text, label, confirm, yes, numeric, check }) {
 }
 
 // ---- Record forms ----
+const RENTAL_STATUSES = ['Planned', 'Reserved', 'Picked up', 'Returned'];
+const SERVICES = ['Full service', 'Tire services', 'Transmission', 'Engine', 'Brakes', 'Electrical', 'Alignment', 'Exhaust', 'Body work', 'Paint', 'Glass', 'Upholstery', 'Machine shop', 'Diesel', 'Towing', 'Flatbed', 'Roadside help', '24-hour service'];
+const splitList = s => [...new Set((s || '').split(',').map(x => x.trim()).filter(Boolean))];
 const F = (k, label, o = {}) => ({ k, label, ...o });
 const FORMS = {
   vehicle: { noun: 'vehicle', groups: [
@@ -1205,6 +1255,11 @@ const FORMS = {
     F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   owner: { noun: 'owner', groups: [[null, [F('name', 'Name', { req: true, wide: true }), F('address', 'Address', { area: true, rows: 2 }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }),
     F('from', 'Date they purchased it', { date: true }), F('to', 'Date they sold it', { date: true }), F('notes', 'Notes', { area: true })]]] },
+  rental: { noun: 'tool rental', again: true, groups: [
+    ['Tool', [F('name', 'Tool', { req: true, wide: true, ph: 'Engine hoist' }), F('pickup', 'Pickup date', { date: true }), F('due', 'Return date', { date: true }), F('cost', 'Total rental cost', { money: true }), F('deposit', 'Refundable deposit', { money: true, note: 'Shown, but not added to totals' }), F('status', 'Status', { select: RENTAL_STATUSES })]],
+    ['Rental company', [F('company', 'Company name', { list: 'company', wide: true, note: 'Pick one you used before to fill in its details' }), F('contact', 'Contact person'), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }), F('url', 'Website', { url: true, ph: 'https://' }), F('address', 'Address', { area: true, rows: 2 }), F('notes', 'Notes', { area: true })]]] },
+  shop: { noun: 'contact', groups: [[null, [F('name', 'Business name', { req: true, wide: true }), F('kind', 'Type', { select: ['Mechanic', 'Towing company'] }), F('contact', 'Contact person'),
+    F('services', 'Services', { wide: true, chips: SERVICES, ph: 'Tap below, or type your own with commas' }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }), F('hours', 'Hours', { ph: 'Mon to Fri, 8 to 5' }), F('url', 'Website', { url: true, ph: 'https://' }), F('address', 'Address', { area: true, rows: 2 }), F('notes', 'Notes', { area: true })]]] },
   inventory: { noun: 'item', again: true, groups: [[null, [F('name', 'Part or equipment', { req: true, wide: true, ph: 'CD receiver' }), F('category', 'Category', { list: 'invcat' }), F('brand', 'Brand'), F('model', 'Model number'), F('serial', 'Serial number'),
     F('location', 'Location on vehicle', { ph: 'Dash' }), F('installed', 'Installed on', { date: true }), F('installer', 'Installed by'), F('warranty', 'Warranty until', { date: true }), F('source', 'Source', { list: 'source' }), F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   video: { noun: 'video', again: true, groups: [[null, [F('url', 'Video link', { url: true, req: true, wide: true, ph: 'Paste the address here' }), F('title', 'Title', { req: true, wide: true, ph: 'Rebuilding a TH350, part 1' }),
@@ -1234,9 +1289,9 @@ function vinHint(v) {
   return v[8] === (sum === 10 ? 'X' : String(sum)) ? '17 characters, and the check digit matches.' : 'The check digit does not match. Fine for some imports; otherwise re-check it.';
 }
 
-function openForm(type, rec, draft) {
+function openForm(type, rec, draft, preset) {
   const def = FORMS[type], isNew = !rec, inputs = {}, errs = {};
-  const base = rec || { id: newId(), t: type, ...(type === 'vehicle' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}) };
+  const base = rec || { id: newId(), t: type, ...(type === 'vehicle' || type === 'shop' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'rental' ? { status: 'Planned', created: Date.now() } : type === 'shop' ? { kind: 'Mechanic', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}), ...preset };
   const show = (f, r) => f.money ? (r[f.k] == null ? '' : (r[f.k] / 100).toFixed(2)) : r[f.k] == null ? '' : String(r[f.k]);
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
   const field = f => {
@@ -1252,8 +1307,19 @@ function openForm(type, rec, draft) {
     const hint = f.hint === 'vin' && h('small.hint', vinHint(i.value));
     if (hint) i.addEventListener('input', () => { hint.textContent = vinHint(i.value); });
     const used = (t, k) => Vault.list(t).map(r => r[k]).filter(Boolean);
-    const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'invcat' ? [...new Set(['Audio and electronics', 'Lighting', 'Safety equipment', 'Towing and recovery', 'Accessories', 'Engine', 'Transmission', 'Brakes', 'Suspension', 'Electrical', 'Interior', 'Body', 'Wheels and tires', ...used('inventory', 'category')])] : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
-    return h('div.field' + (f.wide || f.area ? '.wide' : ''), h('label', { for: id }, f.label), i, opts && h('datalist', { id: id + '-l' }, opts.map(o => h('option', { value: o }))), hint, err);
+    const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'company' ? [...new Set(used('rental', 'company'))].sort() : f.list === 'invcat' ? [...new Set(['Audio and electronics', 'Lighting', 'Safety equipment', 'Towing and recovery', 'Accessories', 'Engine', 'Transmission', 'Brakes', 'Suspension', 'Electrical', 'Interior', 'Body', 'Wheels and tires', ...used('inventory', 'category')])] : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
+    if (f.k === 'company') i.addEventListener('change', () => {
+      const last = Vault.list('rental').filter(r => r.company === i.value.trim() && r.id !== base.id).sort((a, b) => b.u - a.u)[0];
+      if (last) for (const k of ['contact', 'phone', 'email', 'url', 'address']) if (!inputs[k].value) inputs[k].value = last[k] || '';
+    });
+    let chips = null;
+    if (f.chips) {
+      const paint = () => { const on = new Set(splitList(i.value).map(x => x.toLowerCase())); for (const b of chips.children) b.setAttribute('aria-pressed', String(on.has(b.textContent.toLowerCase()))); };
+      chips = h('div.chips', { role: 'group', 'aria-label': `Common ${f.label.toLowerCase()}` }, f.chips.map(c => h('button', { type: 'button', onclick: () => {
+        const l = splitList(i.value), at = l.findIndex(x => x.toLowerCase() === c.toLowerCase()); at < 0 ? l.push(c) : l.splice(at, 1); i.value = l.join(', '); paint(); } }, c)));
+      i.addEventListener('input', paint); paint();
+    }
+    return h('div.field' + (f.wide || f.area ? '.wide' : ''), h('label', { for: id }, f.label), i, chips, f.note && h('small.hint', f.note), opts && h('datalist', { id: id + '-l' }, opts.map(o => h('option', { value: o }))), hint, err);
   };
   const start = () => JSON.stringify(Object.fromEntries(def.groups.flatMap(g => g[1]).map(f => [f.k, show(f, base)])));
   const save = async (close, again) => {
@@ -1265,17 +1331,19 @@ function openForm(type, rec, draft) {
       if (f.num) { val = raw ? Number(raw.replace(',', '.')) : 1; if (!(val >= 0 && val < 1e6)) msg = 'Enter a number, such as 2.'; }
       if (f.url) { val = parseUrl(raw); if (val === null) msg = 'Enter a web address, such as https://example.com/part.'; }
       if (f.caps) val = raw.toUpperCase();
+      if (f.chips) val = splitList(raw).join(', ');
       errs[f.k].textContent = msg; inputs[f.k].toggleAttribute('aria-invalid', !!msg);
       if (msg) bad ||= inputs[f.k];
       out[f.k] = val === null || val === '' ? undefined : val;
     }
     if (type === 'owner' && !bad && out.from && out.to && out.to < out.from) { errs.to.textContent = 'This is before the date they purchased it.'; bad = inputs.to; }
+    if (type === 'rental' && !bad && out.pickup && out.due && out.due < out.pickup) { errs.due.textContent = 'This is before the pickup date.'; bad = inputs.due; }
     if (type === 'vehicle' && !bad && !['make', 'model', 'nickname', 'vin', 'plate'].some(k => out[k])) { errs.make.textContent = 'Enter at least a make, model or nickname.'; bad = inputs.make; }
     if (bad) { bad.focus(); return; }
     if (type === 'vehicle' && isNew) Vault.prefs.vehicle = out.id;
     if (!await commit(Vault.put(out), again ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added. Enter the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
     UI.form = null; close(); render();
-    if (again) openForm(type);
+    if (again) openForm(type, null, null, preset);
   };
   const cancel = async close => {
     if (JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
@@ -1296,8 +1364,8 @@ function openForm(type, rec, draft) {
 async function removeRecord(rec) {
   let ids = [rec.id], label = `${rec.caption || rec.name || rec.title || 'Item'} deleted`;
   if (rec.t === 'vehicle') {
-    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('file', rec.id)];
-    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
+    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id)];
+    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('rental', rec.id).length} tool rentals, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
     ids = ids.concat(kids.map(k => k.id)); label = `${vehicleName(rec)} deleted`;
   }
   const { gone, done } = Vault.remove(ids);
@@ -1316,7 +1384,7 @@ async function copy(text, what) { try { await navigator.clipboard.writeText(text
 const PAGES = {
   vehicle() {
     const v = current(); if (!v) return noVehicle();
-    const t = totals(Vault.list('part', v.id)), line = vehicleLine(v);
+    const t = totals(Vault.list('part', v.id)), rent = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, est = t.all + rent, line = vehicleLine(v);
     const tag = (label, val, extra, cls) => h('div.tag' + cls, h('span.taglabel', label), val ? h('strong', val) : h('em', 'Not entered'), extra && h('span.tagextra', extra),
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
     const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
@@ -1330,16 +1398,16 @@ const PAGES = {
       missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
-      h('section', h('h2', 'Parts cost so far'), h('p.costline', h('strong', money(t.all)), ' estimated, ', money(t.bought), ' bought',
-        v.budget != null && (v.budget >= t.all ? `, ${money(v.budget - t.all)} left in budget` : `, ${money(t.all - v.budget)} over budget`), '. ',
+      h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
+        v.budget != null && (v.budget >= est ? `, ${money(v.budget - est)} left in budget` : `, ${money(est - v.budget)} over budget`), '. ',
         h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list')))];
   },
 
   parts() {
     const v = current(); if (!v) return noVehicle();
+    const rentals = Vault.list('rental', v.id), rentCost = rentalTotal(rentals);
     const all = Vault.list('part', v.id), listBox = h('div'), sumBox = h('div.totalbar');
     const add = () => openForm('part');
-    if (!all.length) return [pageHead('Parts'), emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add)];
     const draw = () => {
       const q = UI.search.trim().toLowerCase();
       const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) &&
@@ -1347,7 +1415,7 @@ const PAGES = {
       const cmp = { category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
         cost: (a, b) => lineTotal(b) - lineTotal(a), newest: (a, b) => (b.created || 0) - (a.created || 0) }[UI.sort];
       list.sort(cmp);
-      listBox.replaceChildren(list.length ? h('ul.parts', list.map(p => {
+      listBox.replaceChildren(!all.length ? emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add) : list.length ? h('ul.parts', list.map(p => {
         const url = safeUrl(p.url), st = p.status || 'Needed';
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
@@ -1355,16 +1423,17 @@ const PAGES = {
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
       })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = 'All'; render(); } }, 'Show all parts')));
-      const t = totals(list), some = list.length !== all.length;
-      sumBox.replaceChildren(h('div.grand', h('span', some ? `Total for ${list.length} of ${all.length} parts` : 'Estimated total'), h('strong', money(t.all))),
-        h('div', h('span', 'Bought'), h('strong', money(t.bought))), h('div', h('span', 'Still to buy'), h('strong', money(t.left))));
+      const t = totals(list), some = list.length !== all.length, inc = withRentals() && rentals.length > 0;
+      sumBox.hidden = !all.length && !rentals.length;
+      sumBox.replaceChildren(h('div.grand', h('span', (some ? `Total for ${list.length} of ${all.length} parts` : inc || !rentals.length ? 'Estimated total' : 'Estimated total, without rentals') + (some && inc ? ' plus rentals' : '')), h('strong', money(t.all + (inc ? rentCost : 0)))),
+        h('div', h('span', 'Bought'), h('strong', money(t.bought))), h('div', h('span', 'Still to buy'), h('strong', money(t.left))), inc ? h('div', h('span', 'Tool rentals'), h('strong', money(rentCost))) : '');
     };
     draw();
-    return [pageHead('Parts', h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
-      h('div.filters', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
+    return [pageHead('Parts', all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
+      all.length > 0 && h('div.filters', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
         h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
-      listBox, sumBox];
+      listBox, rentalSection(v, rentals, draw), sumBox];
   },
 
   reports() {
@@ -1646,6 +1715,10 @@ async function eraseAll() {
 
 // ---- Shell ----
 async function pickVehicle(id) { Vault.prefs.vehicle = id; UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(Vault.save()); }
+function openMore() {
+  openDialog(close => h('div.box.small.moremenu', h('h2', 'More pages'), TABS.filter(([k]) => !MAIN_TABS.has(k)).map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => { close(); go(k); } }, icon(k), h('span', l))),
+    h('button.plain', { type: 'button', onclick: close }, 'Close')));
+}
 function go(tab) { UI.tab = tab; render(); scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
 function render() {
   if (!Vault.isOpen) return;
@@ -1653,7 +1726,8 @@ function render() {
   $('#app').className = 'open';
   const oldMain = $('main'), y = scrollY;
   const main = h('main', { tabindex: -1 }, previewNote(), PAGES[UI.tab]());
-  const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))));
+  const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button' + (MAIN_TABS.has(k) ? '' : '.sec'), { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))),
+    h('button.morebtn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-current': MAIN_TABS.has(UI.tab) ? null : 'page', onclick: openMore }, icon('more'), h('span', 'More')));
   const top = h('header.top', h('span.brand', 'Restoration Planner'),
     all.length > 0 && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x)))),
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
@@ -1887,16 +1961,17 @@ async function iconFrom(blob) {
     return `data:${out.type};base64,${b64(await out.arrayBuffer())}`;
   } finally { URL.revokeObjectURL(u); }
 }
+const ownPicture = (r, cls) => /^data:image\/(png|jpeg);base64,/.test(r.icon || '') && h('span.vicon.photo' + cls, h('img', { src: r.icon, alt: '' }));
 function vehicleIcon(v, cls = '') {
-  if (/^data:image\/(png|jpeg);base64,/.test(v.icon || '')) return h('span.vicon.photo' + cls, h('img', { src: v.icon, alt: '' }));
+  const own = ownPicture(v, cls); if (own) return own;
   const k = VEHICLE_ICONS.find(x => 'preset:' + x[0] === v.icon);
   return h('span.vicon' + cls, icon(k ? 'v_' + k[0] : 'vehicle'));
 }
-function chooseIcon(v) {
+function chooseIcon(v, choices = VEHICLE_ICONS, draw = vehicleIcon) {
   openDialog(close => {
     const set = async val => { close(); if (await commit(Vault.put({ ...Vault.items.get(v.id), icon: val }), 'Icon changed')) render(); };
     return h('div.box.small', h('h2', 'Choose an icon'),
-      h('div.iconpick', VEHICLE_ICONS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(v.icon === 'preset:' + k), onclick: () => set('preset:' + k) }, vehicleIcon({ icon: 'preset:' + k }), h('span', l)))),
+      h('div.iconpick', choices.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(v.icon === 'preset:' + k), onclick: () => set('preset:' + k) }, draw({ icon: 'preset:' + k }), h('span', l)))),
       h('p.hint', 'Or use your own picture. It is cropped to a square.'),
       h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'button', onclick: async () => {
         const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
@@ -2022,6 +2097,75 @@ PAGES.inventory = () => {
     items.length > 5 || UI.isearch ? h('input', { type: 'search', placeholder: 'Search inventory', 'aria-label': 'Search inventory', value: UI.isearch, oninput: e => { UI.isearch = e.target.value; draw(); } }) : null, box,
     h('section', h('div.sechead', h('h2', 'All manuals'), h('button.plain', { type: 'button', onclick: upload }, 'Upload a manual')),
       manuals.length ? h('ul.parts.allmanuals', manuals.map(m => manualRow(v, m, names.get(m.parentId) ? `For ${names.get(m.parentId)}` : 'Not linked'))) : h('p.hint', 'PDF manuals you upload appear here, whether or not they are linked to an item.'))];
+};
+
+// Tool rentals (part of the Parts page) and the mechanics and towing page.
+'use strict';
+const telLink = p => h('a', { href: 'tel:' + p.replace(/[^\d+*#,;]/g, '') }, p);
+const mailLink = m => h('a', { href: 'mailto:' + encodeURIComponent(m).replace('%40', '@') }, m);
+const mapLink = a => linkTo('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.replace(/\s+/g, ' ')), 'Directions');
+function reach(r) {
+  const url = safeUrl(r.url);
+  return (r.phone || r.email || url || r.address) && h('p.contact', r.phone && telLink(r.phone), r.email && mailLink(r.email), url && linkTo(url, 'Website'), r.address && mapLink(r.address));
+}
+
+// ---- Tool rentals ----
+function dueNote(r) {
+  if (!r.due || r.status !== 'Picked up') return null;
+  const now = today();
+  return r.due < now ? 'Overdue' : r.due === now ? 'Due back today' : null;
+}
+function rentalSection(v, rentals, redraw) {
+  const add = () => openForm('rental'), cost = rentalTotal(rentals);
+  const sw = h('input', { type: 'checkbox', role: 'switch', checked: withRentals(), onchange: async e => { Vault.prefs.rentals = e.target.checked; redraw(); await commit(Vault.save()); } });
+  return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain', { type: 'button', onclick: add }, 'Add a tool rental')),
+    !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
+      h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
+      h('ul.parts', sortRentals(rentals).map(r => { const st = r.status || 'Planned', late = dueNote(r);
+        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
+          h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
+          h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
+          h('select.status', { 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.put({ ...r, status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),
+          (reach(r) || r.address || r.notes) && h('div.pnotes', reach(r), r.address && h('p.notes', r.address), r.notes && h('p.notes', rich(r.notes))));
+      }))]);
+}
+
+// ---- Mechanics and towing ----
+const SHOP_KINDS = [['Mechanic', 'Mechanics'], ['Towing company', 'Towing companies']];
+const shopKind = o => o.kind === 'Towing company' ? o.kind : 'Mechanic';
+const SHOP_ICONS = [['wrench', 'Full service'], ['tire', 'Tires'], ['gear', 'Transmission'], ['engine', 'Engine'], ['brake', 'Brakes'], ['bolt', 'Electrical'], ['oil', 'Oil change'], ['body', 'Body work'], ['paint', 'Paint'], ['glass', 'Glass'], ['tow', 'Towing']];
+const SERVICE_ICON = { 'full service': 'wrench', 'tire services': 'tire', alignment: 'tire', transmission: 'gear', engine: 'engine', 'machine shop': 'engine', diesel: 'engine', brakes: 'brake', electrical: 'bolt', 'body work': 'body', paint: 'paint', glass: 'glass', towing: 'tow', flatbed: 'tow' };
+// Until the person picks an icon, use one that suits the first service listed.
+function shopIcon(o, cls = '') {
+  const own = ownPicture(o, cls); if (own) return own;
+  const k = SHOP_ICONS.find(x => 'preset:' + x[0] === o.icon)?.[0] || (shopKind(o) === 'Towing company' ? 'tow' : splitList(o.services).map(s => SERVICE_ICON[s.toLowerCase()]).find(Boolean) || 'wrench');
+  return h('span.vicon' + cls, icon('s_' + k));
+}
+PAGES.shops = () => {
+  const all = sortShops(Vault.list('shop')), addTo = kind => () => openForm('shop', null, null, { kind });
+  const head = (...a) => pageHead('Mechanics and towing', ...a);
+  if (!all.length) return [head(), emptyState('No contacts yet', 'Keep trusted mechanics and towing companies here. They are shared by all of your vehicles.', 'Add a mechanic', addTo('Mechanic')), h('p', h('button.link', { type: 'button', onclick: addTo('Towing company') }, 'Add a towing company'))];
+  const services = [...new Map(all.flatMap(o => splitList(o.services)).map(s => [s.toLowerCase(), s])).values()].sort((a, b) => a.localeCompare(b));
+  if (!services.includes(UI.service)) UI.service = '';
+  const box = h('div'), draw = () => {
+    const q = UI.ssearch.trim().toLowerCase();
+    const list = all.filter(o => (!UI.service || splitList(o.services).some(s => s.toLowerCase() === UI.service.toLowerCase())) && (!q || [o.name, o.contact, o.services, o.address, o.notes, o.phone].some(s => s && s.toLowerCase().includes(q))));
+    const filtered = q || UI.service;
+    box.replaceChildren(...SHOP_KINDS.map(([kind, title]) => {
+      const mine = list.filter(o => shopKind(o) === kind);
+      return h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: addTo(kind) }, kind === 'Mechanic' ? 'Add a mechanic' : 'Add a towing company')),
+        mine.length ? h('ul.parts.shops', mine.map(o => h('li', h('button.iconbtn', { type: 'button', 'aria-label': `Change icon for ${o.name}`, onclick: () => chooseIcon(o, SHOP_ICONS, shopIcon) }, shopIcon(o, '.big')),
+          h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('shop', o) }, o.name), o.services && h('ul.tagsrow', { 'aria-label': 'Services' }, splitList(o.services).map(s => h('li', s))),
+            (o.contact || o.hours) && h('span.meta', [o.contact, o.hours].filter(Boolean).join(' · ')), reach(o), o.address && h('p.notes', o.address), o.notes && h('p.notes.muted', rich(o.notes))),
+          h('button.link', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('shop', o) }, 'Edit'))))
+          : h('p.hint', filtered ? 'None match.' : 'None entered yet.'));
+    }));
+  };
+  draw();
+  return [head(), h('p.sub', 'Shared by all of your vehicles. Tap an icon to change it.'),
+    (services.length > 1 || all.length > 5) && h('div.filters.two', h('input', { type: 'search', placeholder: 'Search contacts', 'aria-label': 'Search contacts', value: UI.ssearch, oninput: e => { UI.ssearch = e.target.value; draw(); } }),
+      h('select', { 'aria-label': 'Filter by service', onchange: e => { UI.service = e.target.value; draw(); } }, h('option', { value: '' }, 'All services'), services.map(s => h('option', { value: s, selected: s === UI.service }, s)))), box];
 };
 
 // Runs last, once every screen is defined.

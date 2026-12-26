@@ -78,10 +78,13 @@ const FIELDS = {
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
   inventory: ['vehicleId', 'partId', 'name', 'category', 'brand', 'model', 'serial', 'location', 'installed', 'installer',
     'warranty', 'source', 'url', 'notes', 'created'],
+  rental: ['vehicleId', 'name', 'status', 'company', 'contact', 'phone', 'email', 'address', 'url', 'pickup', 'due', 'cost', 'deposit', 'notes', 'created'],
+  // Mechanics and towing companies are shared by every vehicle, so they carry no vehicleId.
+  shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
   // An uploaded photo, video or PDF. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created']
 };
-const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'created', 'size', 'chunks', 'thumb']);
+const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'deposit', 'created', 'size', 'chunks', 'thumb']);
 
 function cleanRecord(r) {
   if (!r || typeof r !== 'object' || !Object.hasOwn(FIELDS, r.t) || !/^[\w-]{8,64}$/.test(r.id) || !Number.isFinite(r.u)) return null;

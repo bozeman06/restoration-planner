@@ -7,6 +7,10 @@ function totals(parts) {
   for (const p of parts) { const n = lineTotal(p); all += n; if (BOUGHT.has(p.status)) bought += n; }
   return { all, bought, left: all - bought };
 }
+const rentalTotal = list => list.reduce((t, r) => t + (r.cost || 0), 0);
+const withRentals = () => Vault.prefs.rentals !== false;
+const sortRentals = list => list.sort((a, b) => (a.pickup || '9').localeCompare(b.pickup || '9') || a.name.localeCompare(b.name));
+const sortShops = list => list.sort((a, b) => a.name.localeCompare(b.name));
 function money(cents) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: Vault.prefs.currency || 'USD' }).format((cents || 0) / 100);
 }
@@ -32,13 +36,15 @@ function vehicleValue(v, k) {
 const REPORTS = {
   parts: ['Parts list', 'Every part with quantity, price, source and link'],
   tobuy: ['Still to buy', 'Only the parts marked Needed'],
+  rentals: ['Tool rentals', 'Tools to rent, with dates, costs and rental companies'],
   pricing: ['Pricing summary', 'Costs by category, set against your budget'],
   source: ['Cost by source', 'What you are spending at each supplier'],
   vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
   owners: ['Owner history', 'Previous owners and contact details'],
   inventory: ['Current inventory', 'Installed parts and equipment, with their manuals'],
   videos: ['Video library', 'Saved videos with their links'],
-  full: ['Full project report', 'All of the above in one file']
+  full: ['Full project report', 'Everything about the vehicle in one file'],
+  shops: ['Mechanics and towing', 'Your trusted contacts and their services']
 };
 const T = (h, w) => ({ h, w }), M = h => ({ h, money: true, right: true }), N = h => ({ h, right: true });
 
@@ -65,9 +71,9 @@ function buildReport(type, vehicles) {
       foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
   };
   const budgetTable = () => sections.push({
-    heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), M('Purchase + parts'), M('Parts budget'), M('Budget left')],
-    rows: vehicles.map(v => { const t = totals(Vault.list('part', v.id)).all;
-      return [vehicleName(v), v.cost ?? null, t, (v.cost || 0) + t, v.budget ?? null, v.budget == null ? null : v.budget - t]; })
+    heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), ...(withRentals() ? [M('Tool rentals')] : []), M('Total'), M('Budget'), M('Budget left')],
+    rows: vehicles.map(v => { const p = totals(Vault.list('part', v.id)).all, r = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, t = p + r;
+      return [vehicleName(v), v.cost ?? null, p, ...(withRentals() ? [r] : []), (v.cost || 0) + t, v.budget ?? null, v.budget == null ? null : v.budget - t]; })
   });
   const vehicleTable = () => {
     for (const v of vehicles) sections.push({
@@ -81,6 +87,15 @@ function buildReport(type, vehicles) {
     empty: 'No owners entered yet.'
   });
 
+  const rentalTable = () => { const list = sortRentals(get('rental')); sections.push({
+    heading: 'Tool rentals', cols: [...vcol, T('Tool'), T('Status'), T('Pickup'), T('Return'), M('Cost'), M('Deposit'), T('Company'), T('Contact'), T('Address'), T('Link'), T('Notes')],
+    rows: list.map(o => [...vval(o), o.name, o.status || 'Planned', niceDate(o.pickup), niceDate(o.due), o.cost ?? null, o.deposit ?? null, o.company || '', [o.contact, o.phone, o.email].filter(Boolean).join('\n'), o.address || '', o.url || '', o.notes || '']),
+    foot: [...pad, 'Total', '', '', '', rentalTotal(list), '', '', '', '', '', ''], empty: 'No tool rentals entered yet.'
+  }); };
+  const shopTable = () => { for (const [kind, title] of SHOP_KINDS) sections.push({
+    heading: title, cols: [T('Business'), T('Services'), T('Contact'), T('Phone'), T('Email'), T('Address'), T('Hours'), T('Website'), T('Notes')],
+    rows: sortShops(Vault.list('shop').filter(o => shopKind(o) === kind)).map(o => [o.name, o.services || '', o.contact || '', o.phone || '', o.email || '', o.address || '', o.hours || '', o.url || '', o.notes || '']), empty: 'None entered yet.'
+  }); };
   const inventoryTable = () => sections.push({
     heading: 'Current inventory', cols: [...vcol, T('Item'), T('Category'), T('Brand'), T('Model'), T('Serial'), T('Location'), T('Installed'), T('Warranty until'), T('Manuals'), T('Link'), T('Notes')],
     rows: get('inventory').sort((a, b) => (a.category || '\uffff').localeCompare(b.category || '\uffff') || a.name.localeCompare(b.name)).map(o => [...vval(o), o.name, o.category || '', o.brand || '', o.model || '', o.serial || '', o.location || '',
@@ -97,12 +112,14 @@ function buildReport(type, vehicles) {
   if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
   if (type === 'vehicle') vehicleTable();
   if (type === 'owners') ownerTable();
+  if (type === 'rentals') rentalTable();
+  if (type === 'shops') shopTable();
   if (type === 'inventory') inventoryTable();
   if (type === 'videos') videoTable();
   if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
-    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); inventoryTable(); ownerTable(); videoTable(); }
+    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); rentalTable(); inventoryTable(); ownerTable(); videoTable(); }
 
-  return { title: REPORTS[type][0], subject: multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
+  return { title: REPORTS[type][0], subject: type === 'shops' ? 'Shared contacts' : multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
 }
 function sortOwners(list) { return list.sort((a, b) => (b.from || b.to || '').localeCompare(a.from || a.to || '')); }
 

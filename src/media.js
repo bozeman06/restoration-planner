@@ -158,16 +158,17 @@ async function iconFrom(blob) {
     return `data:${out.type};base64,${b64(await out.arrayBuffer())}`;
   } finally { URL.revokeObjectURL(u); }
 }
+const ownPicture = (r, cls) => /^data:image\/(png|jpeg);base64,/.test(r.icon || '') && h('span.vicon.photo' + cls, h('img', { src: r.icon, alt: '' }));
 function vehicleIcon(v, cls = '') {
-  if (/^data:image\/(png|jpeg);base64,/.test(v.icon || '')) return h('span.vicon.photo' + cls, h('img', { src: v.icon, alt: '' }));
+  const own = ownPicture(v, cls); if (own) return own;
   const k = VEHICLE_ICONS.find(x => 'preset:' + x[0] === v.icon);
   return h('span.vicon' + cls, icon(k ? 'v_' + k[0] : 'vehicle'));
 }
-function chooseIcon(v) {
+function chooseIcon(v, choices = VEHICLE_ICONS, draw = vehicleIcon) {
   openDialog(close => {
     const set = async val => { close(); if (await commit(Vault.put({ ...Vault.items.get(v.id), icon: val }), 'Icon changed')) render(); };
     return h('div.box.small', h('h2', 'Choose an icon'),
-      h('div.iconpick', VEHICLE_ICONS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(v.icon === 'preset:' + k), onclick: () => set('preset:' + k) }, vehicleIcon({ icon: 'preset:' + k }), h('span', l)))),
+      h('div.iconpick', choices.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(v.icon === 'preset:' + k), onclick: () => set('preset:' + k) }, draw({ icon: 'preset:' + k }), h('span', l)))),
       h('p.hint', 'Or use your own picture. It is cropped to a square.'),
       h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'button', onclick: async () => {
         const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;

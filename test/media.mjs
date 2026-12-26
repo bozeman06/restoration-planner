@@ -6,7 +6,8 @@ const srv = http.createServer((q, s) => { const f = path.join(docs, q.url === '/
 const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' }), problems = [];
 const page = async o => { const c = await b.newContext({ acceptDownloads: true, locale: 'en-US', viewport: { width: 1280, height: 850 }, ...o }); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('console', m => m.type() === 'error' && problems.push(m.text().slice(0, 300))); p.on('pageerror', e => problems.push('PAGEERROR ' + e.message)); return p; };
 const T = async (n, f) => { try { await f(); console.log('ok  ', n); } catch (e) { console.log('FAIL', n, '\n', e.message.slice(0, 700)); process.exitCode = 1; } };
-const btn = (p, n) => p.getByRole('button', { name: n, exact: true }), nav = (p, n) => p.locator('nav').getByRole('button', { name: n }).click();
+const btn = (p, n) => p.getByRole('button', { name: n, exact: true });
+const nav = async (p, n) => { const b = p.locator('nav').getByRole('button', { name: n, includeHidden: true }); await b.waitFor({ state: 'attached' }); if (await b.isVisible()) return b.click(); await p.locator('.morebtn').click(); await p.locator('.moremenu').getByRole('button', { name: n }).click(); };
 const fill = async (p, o) => { for (const [k, v] of Object.entries(o)) await p.locator('#f-' + k).fill(v); };
 const up = async (p, act, files) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), act()]); await fc.setFiles(files); };
 const dl = async (p, act) => { const [d] = await Promise.all([p.waitForEvent('download'), act()]); const f = path.join(os.tmpdir(), 'm-' + d.suggestedFilename()); await d.saveAs(f); return f; };
