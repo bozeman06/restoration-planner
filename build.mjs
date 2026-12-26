@@ -1,0 +1,29 @@
+// Bundles src/ into docs/: one self-contained index.html plus the files a phone needs to install it.
+import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
+const r = f => fs.readFileSync(f, 'utf8');
+const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
+const app = ['vault', 'reports', 'app'].map(f => r(`src/${f}.js`)).join('\n');
+const scripts = [lib, app].map(s => s.replace(/<\/script/gi, '<\\/script'));
+const csp = ["default-src 'none'", "script-src " + scripts.map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' '),
+  "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "manifest-src 'self'", "worker-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
+const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Restoration Planner</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>${r('src/style.css')}</style></head>
+<body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
+<script>${scripts[0]}</script><script>${scripts[1]}</script></body></html>`;
+fs.mkdirSync('docs', { recursive: true });
+fs.writeFileSync('docs/index.html', html);
+fs.writeFileSync('docs/sw.js', r('src/sw.js').replace('__HASH__', crypto.createHash('sha256').update(html).digest('hex').slice(0, 12)));
+fs.writeFileSync('docs/manifest.webmanifest', JSON.stringify({ name: 'Restoration Planner', short_name: 'Restoration', description: 'Vehicles, parts, costs and owner history for restoration projects', id: './', start_url: './', scope: './', display: 'standalone', background_color: '#123f35', theme_color: '#123f35',
+  icons: [192, 512].map(n => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })) }, null, 1));
+const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
+for (const [f, n] of [['icon-192', 192], ['icon-512', 512], ['apple-touch-icon', 180]]) {
+  const p = await b.newPage({ viewport: { width: n, height: n } });
+  await p.setContent(`<style>*{margin:0}svg{display:block;width:100vw}</style>${r('src/icon.svg')}`); await p.screenshot({ path: `docs/${f}.png` }); await p.close();
+}
+await b.close(); console.log('built', (html.length / 1024 | 0) + ' KB');

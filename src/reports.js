@@ -1,0 +1,185 @@
+// Report building plus CSV and PDF output.
+'use strict';
+const BOUGHT = new Set(['Ordered', 'Received', 'Installed']);
+const lineTotal = p => Math.round((p.qty ?? 1) * (p.price || 0));
+function totals(parts) {
+  let all = 0, bought = 0;
+  for (const p of parts) { const n = lineTotal(p); all += n; if (BOUGHT.has(p.status)) bought += n; }
+  return { all, bought, left: all - bought };
+}
+function money(cents) {
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency: Vault.prefs.currency || 'USD' }).format((cents || 0) / 100);
+}
+function niceDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+function vehicleName(v) { return v.nickname || [v.year, v.make, v.model].filter(Boolean).join(' ') || 'Unnamed vehicle'; }
+function vehicleLine(v) { return [v.year, v.make, v.model, v.submodel, v.trim].filter(Boolean).join(' '); }
+
+const VEHICLE_LABELS = [
+  ['year', 'Year'], ['make', 'Make'], ['model', 'Model'], ['submodel', 'Sub-model'], ['trim', 'Trim package'],
+  ['body', 'Body style'], ['cab', 'Cab size'], ['bed', 'Bed length'], ['engine', 'Engine type'],
+  ['transmission', 'Transmission'], ['drivetrain', 'Drivetrain'], ['fuel', 'Fuel'], ['color', 'Exterior color'],
+  ['paintCode', 'Paint code'], ['interior', 'Interior color'], ['odometer', 'Odometer'],
+  ['status', 'Project status'], ['bought', 'Purchased on'], ['cost', 'Purchase price'], ['budget', 'Parts budget']];
+function vehicleValue(v, k) {
+  if (k === 'cost' || k === 'budget') return v[k] == null ? '' : money(v[k]);
+  return k === 'bought' ? niceDate(v[k]) : v[k] || '';
+}
+
+const REPORTS = {
+  parts: ['Parts list', 'Every part with quantity, price, source and link'],
+  tobuy: ['Still to buy', 'Only the parts marked Needed'],
+  pricing: ['Pricing summary', 'Costs by category, set against your budget'],
+  source: ['Cost by source', 'What you are spending at each supplier'],
+  vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
+  owners: ['Owner history', 'Previous owners and contact details'],
+  videos: ['Video library', 'Saved videos with their links'],
+  full: ['Full project report', 'All of the above in one file']
+};
+const T = (h, w) => ({ h, w }), M = h => ({ h, money: true, right: true }), N = h => ({ h, right: true });
+
+function buildReport(type, vehicles) {
+  const multi = vehicles.length > 1, sections = [];
+  const name = new Map(vehicles.map(v => [v.id, vehicleName(v)]));
+  const get = t => vehicles.flatMap(v => Vault.list(t, v.id));
+  const parts = get('part').sort((a, b) => (name.get(a.vehicleId) || '').localeCompare(name.get(b.vehicleId) || '') ||
+    (a.category || '~').localeCompare(b.category || '~') || (a.name || '').localeCompare(b.name || ''));
+  const vcol = multi ? [T('Vehicle')] : [], vval = r => multi ? [name.get(r.vehicleId)] : [];
+  const pad = multi ? [''] : [];
+
+  const partsTable = (heading, list) => sections.push({
+    heading, cols: [...vcol, T('Part'), T('Part no.'), T('Category'), T('Status'), N('Qty'), M('Price each'), M('Total'), T('Source'), T('Link', 34), T('Notes', 34)],
+    rows: list.map(p => [...vval(p), p.name, p.number || '', p.category || '', p.status || 'Needed', p.qty ?? 1, p.price || 0, lineTotal(p), p.source || '', p.url || '', p.notes || '']),
+    foot: [...pad, 'Total', '', '', '', '', '', totals(list).all, '', '', ''], empty: 'No parts to show.'
+  });
+  const groupTable = (heading, label, key, none) => {
+    const g = new Map();
+    for (const p of parts) { const k = p[key] || none; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+    const rows = [...g].map(([k, l]) => { const t = totals(l); return [k, l.length, t.all, t.bought, t.left]; }).sort((a, b) => b[2] - a[2]);
+    const t = totals(parts);
+    sections.push({ heading, cols: [T(label), N('Parts listed'), M('Estimated'), M('Bought'), M('Still to buy')], rows,
+      foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
+  };
+  const budgetTable = () => sections.push({
+    heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), M('Purchase + parts'), M('Parts budget'), M('Budget left')],
+    rows: vehicles.map(v => { const t = totals(Vault.list('part', v.id)).all;
+      return [vehicleName(v), v.cost ?? null, t, (v.cost || 0) + t, v.budget ?? null, v.budget == null ? null : v.budget - t]; })
+  });
+  const vehicleTable = () => {
+    for (const v of vehicles) sections.push({
+      heading: multi ? vehicleName(v) : 'Vehicle information', cols: [T('Detail', 50), T('Value')],
+      rows: [['VIN', v.vin || ''], ['License plate', [v.plate, v.plateState].filter(Boolean).join(' · ')],
+        ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
+  };
+  const ownerTable = () => sections.push({
+    heading: 'Owner history', cols: [...vcol, T('Name'), T('Address'), T('Phone'), T('Email'), T('Purchased'), T('Sold'), T('Notes', 50)],
+    rows: sortOwners(get('owner')).map(o => [...vval(o), o.name, o.address || '', o.phone || '', o.email || '', niceDate(o.from), niceDate(o.to), o.notes || '']),
+    empty: 'No owners entered yet.'
+  });
+
+  const videoTable = () => sections.push({
+    heading: 'Video library', cols: [...vcol, T('Title'), T('Topic'), T('Link'), T('Notes')],
+    rows: sortVideos(get('video')).map(o => [...vval(o), o.title, o.topic || '', o.url || '', o.notes || '']), empty: 'No videos saved yet.'
+  });
+
+  if (type === 'parts') partsTable('Parts list', parts);
+  if (type === 'tobuy') partsTable('Still to buy', parts.filter(p => !BOUGHT.has(p.status)));
+  if (type === 'pricing') { budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category'); }
+  if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
+  if (type === 'vehicle') vehicleTable();
+  if (type === 'owners') ownerTable();
+  if (type === 'videos') videoTable();
+  if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
+    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); ownerTable(); videoTable(); }
+
+  return { title: REPORTS[type][0], subject: multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
+}
+function sortOwners(list) { return list.sort((a, b) => (b.from || b.to || '').localeCompare(a.from || a.to || '')); }
+
+function sortVideos(list) { return list.sort((a, b) => (a.topic || '\uffff').localeCompare(b.topic || '\uffff') || a.title.localeCompare(b.title)); }
+
+// Split text into plain pieces and web links.
+function findLinks(text) {
+  const out = []; let at = 0;
+  for (const m of String(text).matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"]+/gi)) {
+    let raw = m[0].replace(/[.,;:!?'\]}]+$/, '');
+    while (raw.endsWith(')') && raw.split(')').length > raw.split('(').length) raw = raw.slice(0, -1);
+    const url = parseUrl(raw); if (!url) continue;
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push({ text: raw, url }); at = m.index + raw.length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+
+const cellText = (c, v) => v == null || v === '' ? '' : c.money ? money(v) : String(v);
+
+function reportCSV(rep) {
+  const cell = (c, v) => {
+    if (v == null) return '';
+    if (c && c.money && typeof v === 'number') return (v / 100).toFixed(2);
+    let s = String(v);
+    // Stop a spreadsheet from running typed text as a formula; leave plain numbers and phone numbers alone.
+    if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s().-]+$/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const many = rep.sections.length > 1, out = [];
+  for (const s of rep.sections) {
+    if (many) { if (out.length) out.push(''); out.push(cell(null, s.heading)); }
+    out.push(s.cols.map(c => cell(null, c.h)).join(','));
+    for (const r of s.rows) out.push(r.map((v, i) => cell(s.cols[i], v)).join(','));
+    if (s.foot && s.rows.length) out.push(s.foot.map((v, i) => cell(s.cols[i], v)).join(','));
+  }
+  return '\ufeff' + out.join('\r\n') + '\r\n';
+}
+
+// The PDF's built-in font covers Western European letters only.
+let pdfLost = false;
+function pdfText(s) {
+  s = String(s).replace(/[\u202f\u2009\u00a0]/g, ' ').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014\u2212]/g, '-').replace(/\u2026/g, '...').replace(/\t/g, ' ');
+  return s.replace(/[^\n\x20-\x7e\xa1-\xff\u20ac]/gu, ch => {
+    const base = ch.normalize('NFKD').replace(/\p{M}/gu, '');
+    if (/^[\x20-\x7e]+$/.test(base)) return base;
+    pdfLost = true; return '?';
+  });
+}
+// A PDF cell is one tap target, so it opens the first link it contains.
+const cellLink = (s, d) => { const v = s.rows[d.row.index][d.column.index]; return typeof v === 'string' ? findLinks(v).find(p => p.url)?.url : null; };
+function reportPDF(rep) {
+  pdfLost = false;
+  const wide = rep.sections.some(s => s.cols.length > 7);
+  const doc = new jspdf.jsPDF({ orientation: wide ? 'landscape' : 'portrait', unit: 'mm', format: 'letter' });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  doc.setProperties({ title: pdfText(rep.title) });
+  doc.setFont('helvetica', 'bold').setFontSize(18).setTextColor(20, 32, 30).text(pdfText(rep.title), 14, 18);
+  doc.setFont('helvetica', 'normal').setFontSize(10).setTextColor(90);
+  const sub = doc.splitTextToSize(pdfText([rep.subject, new Date().toLocaleDateString(undefined, { dateStyle: 'long' })].filter(Boolean).join('  |  ')), W - 28);
+  doc.text(sub, 14, 25);
+  let y = 28 + sub.length * 4;
+  for (const s of rep.sections) {
+    if (y > H - 40) { doc.addPage(); y = 18; }
+    if (rep.sections.length > 1) { doc.setFont('helvetica', 'bold').setFontSize(12).setTextColor(20, 32, 30).text(pdfText(s.heading), 14, y + 3); y += 6; }
+    const conv = (r, c) => r.map((v, i) => pdfText(cellText(c[i], v)));
+    doc.autoTable({
+      startY: y, margin: { left: 14, right: 14, bottom: 16 }, theme: 'plain',
+      head: [s.cols.map(c => ({ content: c.h, styles: { halign: c.right ? 'right' : 'left' } }))],
+      body: s.rows.length ? s.rows.map(r => conv(r, s.cols)) : [[{ content: s.empty || '', colSpan: s.cols.length }]],
+      foot: s.foot && s.rows.length ? [conv(s.foot, s.cols).map((t, i) => ({ content: t, styles: { halign: s.cols[i].right ? 'right' : 'left' } }))] : undefined,
+      didParseCell: d => { if (d.section === 'body' && s.rows.length && cellLink(s, d)) d.cell.styles.textColor = [18, 89, 140]; },
+      didDrawCell: d => { const u = d.section === 'body' && s.rows.length && cellLink(s, d); if (u) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: u }); },
+      showFoot: 'lastPage', rowPageBreak: 'avoid',
+      styles: { fontSize: wide ? 8 : 9, cellPadding: 1.8, textColor: [30, 40, 38], overflow: 'linebreak', lineColor: [214, 221, 219] },
+      bodyStyles: { lineWidth: { bottom: 0.2 } },
+      headStyles: { fillColor: [18, 74, 60], textColor: 255 }, footStyles: { fontStyle: 'bold', fillColor: [234, 239, 237] },
+      columnStyles: Object.fromEntries(s.cols.map((c, i) => [i, { halign: c.right ? 'right' : 'left', ...(c.w && s.rows.length ? { cellWidth: c.w } : {}) }]))
+    });
+    y = doc.lastAutoTable.finalY + 9;
+  }
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) doc.setPage(i).setFont('helvetica', 'normal').setFontSize(8).setTextColor(120).text(`Page ${i} of ${n}`, W - 14, H - 8, { align: 'right' });
+  return { blob: doc.output('blob'), lost: pdfLost };
+}
