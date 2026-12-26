@@ -51,6 +51,7 @@ async function fileKind(file) {
 
 // Encrypt and store the picked files. Returns the new records; problems are listed for the person.
 async function addFiles(files, allowed, extra) {
+  if (!Vault.isOpen || !current()) { toast('The app locked before the files were added. Unlock it and choose them again.'); return []; }
   const added = [], problems = [], vehicleId = current().id;
   const { d, close } = openDialog(() => h('div.box.small', h('h2', 'Adding files'), h('p', { role: 'status' }, 'Encrypting…')), { onCancel: () => {} });
   const status = d.querySelector('p');
@@ -91,10 +92,16 @@ async function pickMedia() { const f = await pickFiles({ accept: 'image/*,video/
 
 const isHere = rec => Files.keys.has(`${rec.id}/0`);
 const awayText = 'This file is on another device and has not reached this one. Sync that device with Dropbox, or open a backup that includes files.';
-async function bringHere(rec, note) { return isHere(rec) && Array.from({ length: rec.chunks }, (_, i) => Files.keys.has(`${rec.id}/${i}`)).every(Boolean) || Cloud.fetchFile(rec, (n, all) => { note.textContent = all > 1 ? `Downloading from Dropbox, ${n} of ${all}…` : 'Downloading from Dropbox…'; }); }
+async function bringHere(rec, note) { return Files.names(rec).every(n => Files.keys.has(n)) || Cloud.fetchFile(rec, (n, all) => { note.textContent = all > 1 ? `Downloading from Dropbox, ${n} of ${all}…` : 'Downloading from Dropbox…'; }); }
 function fetchTrouble(e) { if (e.kind) return e.kind === 'offline' ? 'This file is in Dropbox. Connect to the internet to open it here.' : 'Dropbox could not send this file. Try again in a minute.'; console.error(e); return null; }
+// The saved name's ending always matches what the file really is.
+function safeName(rec) {
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/3gpp': '3gp', 'video/x-matroska': 'mkv' }[rec.mime] || 'mp4';
+  return (rec.name.replace(/\.[^.]*$/, '').replace(/[^\p{L}\p{N} _()-]+/gu, '_').trim().slice(0, 100) || 'file') + '.' + ext;
+}
 async function saveCopy(rec) {
-  try { if (!await bringHere(rec, {})) { toast(awayText); return; } const f = new File([await Files.read(rec)], rec.name, { type: rec.mime }); if (isIOS && await share(f, rec.name)) return; download(f); toast(`Saved ${rec.name}. This copy is not encrypted.`); }
+  const ok = await authorize('save a copy'); if (!ok) return;
+  try { if (!await bringHere(rec, {})) { toast(awayText); return; } const f = new File([await Files.read(rec)], safeName(rec), { type: rec.mime }); if (isIOS && (ok === 'recent' || await tapToContinue(f.name)) && await share(f, f.name)) return; download(f); toast(`Saved ${f.name}. This copy is not encrypted.`); }
   catch (e) { toast(fetchTrouble(e) || 'Could not open that file.'); }
 }
 function thumbImg(rec) {
@@ -126,8 +133,8 @@ function openMedia(v, id) {
     title.textContent = rec.caption || rec.name;
     const step = n => { id = list[(i + n + list.length) % list.length].id; show(); };
     bar.replaceChildren(...[list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(-1) }, 'Previous'), list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(1) }, 'Next'),
-      h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && await commit(Vault.put({ ...rec, caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
-      rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { const now = Vault.items.get(v.id); try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.put({ ...now, icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
+      h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && Vault.isOpen && await commit(Vault.patch(rec.id, { caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
+      rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.patch(v.id, { icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
       (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
       h('button.plain.dangertext', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
     const wait = h('p.hint', { role: 'status' }, 'Opening…');
@@ -138,7 +145,7 @@ function openMedia(v, id) {
       if (mine !== turn || !Vault.isOpen) return;
       url = Urls.make(blob);
       const fail = () => body.replaceChildren(h('p.hint', 'This browser cannot play this video format. Save a copy to watch it in another app.'));
-      body.replaceChildren(rec.kind === 'video' ? h('video', { src: url, controls: true, playsinline: true, onerror: fail, ontimeupdate: () => { UI.last = Date.now(); } }) : h('img', { src: url, alt: rec.caption || rec.name }));
+      body.replaceChildren(rec.kind === 'video' ? h('video', { src: url, controls: true, controlslist: 'nodownload noremoteplayback', disablepictureinpicture: true, disableremoteplayback: true, playsinline: true, onerror: fail, ontimeupdate: () => { UI.last = Date.now(); } }) : h('img', { src: url, alt: rec.caption || rec.name }));
     } catch (e) { if (mine === turn) body.replaceChildren(h('p.error', fetchTrouble(e) || 'This file could not be opened. It may be damaged.')); }
   };
   show();
@@ -169,7 +176,7 @@ function vehicleIcon(v, cls = '') {
 }
 function chooseIcon(v, choices = VEHICLE_ICONS, draw = vehicleIcon) {
   openDialog(close => {
-    const set = async val => { close(); if (await commit(Vault.put({ ...Vault.items.get(v.id), icon: val }), 'Icon changed')) render(); };
+    const set = async val => { close(); if (await commit(Vault.patch(v.id, { icon: val }), 'Icon changed')) render(); };
     return h('div.box.small', h('h2', 'Choose an icon'),
       h('div.iconpick', choices.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(v.icon === 'preset:' + k), onclick: () => set('preset:' + k) }, draw({ icon: 'preset:' + k }), h('span', l)))),
       h('p.hint', 'Or use your own picture. It is cropped to a square.'),
@@ -196,7 +203,7 @@ async function uploadManual(v, itemId) {
 function editManual(v, rec) {
   openDialog(close => {
     const name = h('input', { value: rec.caption || rec.name, autocomplete: 'off', maxlength: 200, required: true }), s = h('select', linkOptions(v, rec.parentId));
-    return h('form.box.small', { onsubmit: async () => { if (await commit(Vault.put({ ...Vault.items.get(rec.id), caption: name.value.trim(), parentId: s.value || undefined }), 'Changes saved')) { close(); render(); } } },
+    return h('form.box.small', { onsubmit: async () => { if (await commit(Vault.patch(rec.id, { caption: name.value.trim(), parentId: s.value || undefined }), 'Changes saved')) { close(); render(); } } },
       h('h2', 'Edit manual'), h('label.field', h('span', 'Title'), name), h('label.field', h('span', 'Linked to'), s),
       h('div.actions', h('button.plain.dangertext.left', { type: 'button', onclick: () => { close(); removeRecord(rec); } }, 'Delete'), h('button.plain', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Save')));
   });
@@ -270,7 +277,8 @@ PAGES.inventory = () => {
   const items = Vault.list('inventory', v.id).sort((a, b) => (a.category || '\uffff').localeCompare(b.category || '\uffff') || a.name.localeCompare(b.name)), manuals = manualsOf(v);
   const have = new Set(items.map(i => i.partId).filter(Boolean)), ready = Vault.list('part', v.id).filter(p => p.status === 'Installed' && !have.has(p.id));
   const add = () => openForm('inventory'), upload = () => uploadManual(v);
-  const bring = async () => {
+  const bring = async e => {
+    e.target.disabled = true;
     const all = ready.map((p, n) => ({ id: newId(), t: 'inventory', vehicleId: v.id, partId: p.id, name: p.name, category: p.category, model: p.number, source: p.source, url: p.url, notes: p.notes, created: Date.now() + n }));
     if (await commit(Vault.putAll(all), `${all.length} ${all.length === 1 ? 'part' : 'parts'} copied into the inventory`)) render();
   };

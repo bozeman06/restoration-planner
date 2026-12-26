@@ -1,7 +1,7 @@
 // Tool rentals (part of the Parts page) and the mechanics and towing page.
 'use strict';
 const telLink = p => h('a', { href: 'tel:' + p.replace(/[^\d+*#,;]/g, '') }, p);
-const mailLink = m => h('a', { href: 'mailto:' + encodeURIComponent(m).replace('%40', '@') }, m);
+const mailLink = m => h('a', { href: 'mailto:' + encodeURIComponent(m).replace(/%40/g, '@') }, m);
 const mapLink = a => linkTo('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a.replace(/\s+/g, ' ')), 'Directions');
 function reach(r) {
   const url = safeUrl(r.url);
@@ -16,7 +16,7 @@ function dueNote(r) {
 }
 function rentalSection(v, rentals, redraw) {
   const add = () => openForm('rental'), cost = rentalTotal(rentals);
-  const sw = h('input', { type: 'checkbox', role: 'switch', checked: withRentals(), onchange: async e => { Vault.prefs.rentals = e.target.checked; redraw(); await commit(Vault.save()); } });
+  const sw = h('input', { type: 'checkbox', role: 'switch', checked: withRentals(), onchange: async e => { const p = Vault.setPref('rentals', e.target.checked); redraw(); await commit(p); } });
   return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain', { type: 'button', onclick: add }, 'Add a tool rental')),
     !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
       h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
@@ -24,7 +24,7 @@ function rentalSection(v, rentals, redraw) {
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
           h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
           h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
-          h('select.status', { 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.put({ ...r, status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('select.status', { 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),
           (reach(r) || r.address || r.notes) && h('div.pnotes', reach(r), r.address && h('p.notes', r.address), r.notes && h('p.notes', rich(r.notes))));
       }))]);

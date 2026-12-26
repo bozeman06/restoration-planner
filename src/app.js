@@ -30,8 +30,8 @@ function onSubmit(form, fn) {
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input:not([type=radio])')) run(e); });
   form.addEventListener('submit', e => e.preventDefault());
 }
+// Another page could frame the app and trick someone into tapping it, so it only runs in its own window.
 const embedded = (() => { try { return window.top !== window; } catch { return true; } })();
-const previewNote = () => embedded && h('p.previewnote', { role: 'note' }, 'This is a preview. Data entered here may not be kept, and saving files may be blocked. Download the file and open it in Edge or Chrome to use the app.');
 const ICONS = {
   vehicle: 'M3 13l2-6a2 2 0 0 1 2-1.4h7.5a2 2 0 0 1 1.6.8L19 11l1.6.6a1.5 1.5 0 0 1 .9 1.4V16h-2.6M15.1 16H8.9M5.1 16H3v-3h18M5.1 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 0 0-3.8 0M15.1 16.5a1.9 1.9 0 1 0 3.8 0 1.9 1.9 0 0 0-3.8 0M11.5 5.6V13',
   parts: 'M14.7 6.3a4 4 0 0 0-5.2 5.2L3.6 17.4a2.1 2.1 0 0 0 3 3l5.9-5.9a4 4 0 0 0 5.2-5.2l-2.5 2.5-2.5-.6-.6-2.5z',
@@ -104,13 +104,23 @@ function toast(msg, action, fn) {
 }
 async function commit(p, ok) {
   try { await p; if (ok) toast(ok); linkedSoon(); return true; }
-  catch (e) { console.error(e); toast('Could not save on this device. Storage may be full or blocked.'); return false; }
+  catch (e) {
+    if (e.why) return false; // Another window locked or erased the vault; the lock screen explains.
+    console.error(e);
+    const msg = 'Could not save on this device. Storage may be full or blocked.';
+    toast(msg); [...document.querySelectorAll('dialog .formerr')].pop()?.replaceChildren(msg);
+    return false;
+  }
 }
 
 // ---- Dialogs ----
-function openDialog(build, { onCancel } = {}) {
+const openDialogs = new Set();
+// `end` runs when the app locks with this dialog open. It must settle whatever is waiting on the dialog.
+function openDialog(build, { onCancel, end } = {}) {
   const d = h('dialog');
-  const close = () => { d.close(); d.remove(); };
+  const close = () => { openDialogs.delete(entry); d.close(); d.remove(); };
+  const entry = { end: () => (end || onCancel || close)(close), close };
+  openDialogs.add(entry);
   d.addEventListener('cancel', e => { e.preventDefault(); onCancel ? onCancel(close) : close(); });
   d.append(...[build(close)].flat());
   document.body.append(d); d.showModal();
@@ -179,12 +189,21 @@ const FORMS = {
     F('topic', 'Topic', { list: 'topic', wide: true, ph: 'Videos are grouped by topic' }), F('notes', 'Notes', { area: true, ph: 'Such as the time where the useful bit starts' })]]] }
 };
 
-function parseMoney(s) {
-  s = s.replace(/[^\d.,-]/g, '');
+// Reads 1,234.56 and 1.234,56. Returns null for nothing and NaN for anything unclear.
+function parseNumber(s) {
+  s = s.replace(/[\s\u00a0\u202f']/g, '').replace(/^[^\d.,-]+|[^\d.,]+$/g, '');
   if (!s) return null;
-  if (!s.includes('.') && /,\d{1,2}$/.test(s)) s = s.replace(/,(\d{1,2})$/, '.$1');
-  const n = Number(s.replace(/,/g, ''));
-  return Number.isFinite(n) && n >= 0 && n < 1e10 ? Math.round(n * 100) : NaN;
+  const dot = s.lastIndexOf('.'), comma = s.lastIndexOf(',');
+  if (dot >= 0 && comma >= 0) s = dot > comma ? s.replace(/,/g, '') : s.replace(/\./g, '').replace(',', '.');
+  else if (comma >= 0) s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, '');
+  return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN;
+}
+function parseMoney(s) {
+  if (!s.trim()) return null;
+  const n = parseNumber(s);
+  // "1.234" could mean either 1234 or 1.23, so ask instead of guessing.
+  return n === null || !(n < 1e10) || /^\D*\d{1,3}\.\d{3}\D*$/.test(s) ? NaN : Math.round(n * 100);
 }
 function parseUrl(s) {
   s = s.trim(); if (!s) return '';
@@ -240,8 +259,8 @@ function openForm(type, rec, draft, preset) {
     for (const f of def.groups.flatMap(g => g[1])) {
       const raw = inputs[f.k].value.trim(); let msg = '', val = raw;
       if (f.req && !raw) msg = `Enter a ${f.label.toLowerCase()}.`;
-      if (f.money) { val = parseMoney(raw); if (Number.isNaN(val) || (raw && val == null)) msg = 'Enter an amount, such as 49.95.'; }
-      if (f.num) { val = raw ? Number(raw.replace(',', '.')) : 1; if (!(val >= 0 && val < 1e6)) msg = 'Enter a number, such as 2.'; }
+      if (f.money) { val = parseMoney(raw); if (Number.isNaN(val) || (raw && val == null)) msg = 'Enter an amount, such as 1234.56.'; }
+      if (f.num) { val = raw ? parseNumber(raw) : 1; if (!(val >= 0 && val < 1e6)) msg = 'Enter a number, such as 2.'; }
       if (f.url) { val = parseUrl(raw); if (val === null) msg = 'Enter a web address, such as https://example.com/part.'; }
       if (f.caps) val = raw.toUpperCase();
       if (f.chips) val = splitList(raw).join(', ');
@@ -253,7 +272,10 @@ function openForm(type, rec, draft, preset) {
     if (type === 'rental' && !bad && out.pickup && out.due && out.due < out.pickup) { errs.due.textContent = 'This is before the pickup date.'; bad = inputs.due; }
     if (type === 'vehicle' && !bad && !['make', 'model', 'nickname', 'vin', 'plate'].some(k => out[k])) { errs.make.textContent = 'Enter at least a make, model or nickname.'; bad = inputs.make; }
     if (bad) { bad.focus(); return; }
-    if (type === 'vehicle' && isNew) Vault.prefs.vehicle = out.id;
+    if (type === 'vehicle' && isNew) Vault.setPref('vehicle', out.id).catch(() => {});
+    // Another device may have changed this record since the form opened, so apply only what was typed here.
+    const latest = Vault.items.get(base.id), before = JSON.parse(start());
+    if (!isNew && latest && !latest.del) for (const k of new Set([...Object.keys(latest), ...Object.keys(out)])) if (!(k in inputs) || inputs[k].value === before[k]) out[k] = latest[k];
     if (!await commit(Vault.put(out), again ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added. Enter the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
     UI.form = null; close(); render();
     if (again) openForm(type, null, null, preset);
@@ -265,11 +287,11 @@ function openForm(type, rec, draft, preset) {
   const { d } = openDialog(close => h('form.box', { novalidate: true, onsubmit: e => { e.preventDefault(); save(close); } },
     h('header', h('h2', isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
     h('div.scroll', def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
-    h('div.actions',
+    h('p.error.formerr', { role: 'alert' }), h('div.actions',
       !isNew && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); removeRecord(rec); } }, 'Delete'),
       h('button.plain', { type: 'button', onclick: () => cancel(close) }, 'Cancel'),
       isNew && def.again && h('button.plain', { type: 'button', onclick: () => save(close, true) }, 'Save, add next'),
-      h('button.primary', { type: 'submit' }, 'Save'))), { onCancel: cancel });
+      h('button.primary', { type: 'submit' }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
   UI.form = { snapshot: () => JSON.stringify(read()) === start() ? null : { type, id: rec ? rec.id : null, vehicleId: base.vehicleId, values: read() } };
   if (isNew) d.querySelector('input').focus();
 }
@@ -332,7 +354,7 @@ const PAGES = {
         const url = safeUrl(p.url), st = p.status || 'Needed';
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
-          h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.put({ ...p, status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
       })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = 'All'; render(); } }, 'Show all parts')));
@@ -374,7 +396,7 @@ const PAGES = {
       h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
         (o.from || o.to) && h('p.dates', [o.from && `Purchased ${niceDate(o.from)}`, o.to && `Sold ${niceDate(o.to)}`].filter(Boolean).join(' · ')),
         o.address && h('p.notes', o.address),
-        (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace('%40', '@') }, o.email)),
+        (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') }, o.email)),
         o.notes && h('p.notes.muted', rich(o.notes)))))];
   },
 
@@ -403,10 +425,10 @@ const PAGES = {
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return [pageHead('Settings'),
       h('section.card', h('h2', 'Appearance'), seg('Appearance', theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], k => { try { localStorage.setItem('theme', k); } catch {} applyTheme(); }),
-        h('label.field.inline', h('span', 'Currency'), h('select', { onchange: async e => { Vault.prefs.currency = e.target.value; await commit(Vault.save()); render(); } }, ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'MXN'].map(c => h('option', { value: c, selected: c === Vault.prefs.currency }, c))))),
+        h('label.field.inline', h('span', 'Currency'), h('select', { onchange: async e => { await commit(Vault.setPref('currency', e.target.value)); render(); } }, ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'MXN'].map(c => h('option', { value: c, selected: c === Vault.prefs.currency }, c))))),
       h('section.card', h('h2', 'Security'), h('p', mode === 'none' ? 'Your data is encrypted, but anyone using this device can open the app. Add a PIN or password to stop that.' : `Your data is encrypted and opens only with your ${mode === 'pin' ? 'PIN' : 'password'}. It cannot be reset if you forget it.`),
         h('div.row', mode === 'none' ? btn('Set a PIN or password', changeLock, '.primary') : [btn('Lock now', lockNow, '.primary'), btn(`Change ${mode === 'pin' ? 'PIN' : 'password'}`, changeLock), btn('Turn off', turnOffLock)]),
-        mode !== 'none' && h('label.field.inline', h('span', 'Lock when unused for'), h('select', { onchange: e => { Vault.prefs.autoLock = Number(e.target.value); commit(Vault.save()); } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [0, 'Never']].map(([n, l]) => h('option', { value: n, selected: n === Vault.prefs.autoLock }, l))))),
+        mode !== 'none' && h('label.field.inline', h('span', 'Lock when unused for'), h('select', { onchange: e => { commit(Vault.setPref('autoLock', Number(e.target.value))); } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [0, 'Never']].map(([n, l]) => h('option', { value: n, selected: n === Vault.prefs.autoLock }, l))))),
       h('section.card', h('h2', 'Cloud backup'), h('p', 'Keep an encrypted copy in iCloud Drive, Google Drive, OneDrive, Dropbox or any other storage, and open it on your other devices. The cloud company cannot read it.'),
         Cloud.card(),
         window.showSaveFilePicker && (UI.linked ? h('div.linked', h('p', h('strong', UI.linked.name), h('br'), UI.linkState), h('div.row', btn('Sync now', () => syncLinked(true), '.primary'), btn('Unlink', unlink)))
@@ -422,9 +444,9 @@ const PAGES = {
 
 // ---- Exporting ----
 function download(file) {
-  const a = h('a', { href: URL.createObjectURL(file), download: file.name });
+  const url = Urls.make(file), a = h('a', { href: url, download: file.name });
   document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  setTimeout(() => Urls.drop(url), 60000);
 }
 // iPhone and iPad save files through the share sheet ("Save to Files").
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -437,12 +459,14 @@ async function share(file, title) {
 const slug = s => s.normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'report';
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 async function exportReport(rep, kind, how) {
+  const ok = await authorize('export this report'); if (!ok) return;
   let blob, lost = false;
   try { if (kind === 'csv') blob = new Blob([reportCSV(rep)], { type: 'text/csv' }); else ({ blob, lost } = reportPDF(rep)); }
   catch (e) { console.error(e); toast('Could not build that file.'); return; }
   const file = new File([blob], `${slug(rep.subject)}-${slug(rep.title)}-${today()}.${kind}`, { type: blob.type });
   const warn = lost ? ' Some letters are not supported in PDF and show as "?". The CSV keeps them.' : '';
   if (how === 'send' || isIOS) {
+    if (ok === 'asked' && isMobile && !await tapToContinue(file.name)) return;
     const r = await share(file, `${rep.title}: ${rep.subject}`);
     if (r) { if (r === true && warn) toast(warn.trim()); return; }
   }
@@ -455,14 +479,16 @@ async function exportReport(rep, kind, how) {
 
 // ---- Backup and cloud ----
 async function newBackupPassword(change) {
-  const pw = await askSecret({ title: change ? 'Change backup password' : 'Choose a backup password', label: 'Backup password (10 characters or more)', confirm: true, yes: 'Save password',
-    text: (change ? 'New backups will use this password. Copies you already saved keep the old one. ' : 'You will need this to open the backup on another device. ') + 'It cannot be reset, so write it down.',
-    check: async p => { if (p.length < 10) return 'Use at least 10 characters.'; try { await Vault.setBackupPassword(p); } catch { return 'Could not save it on this device.'; } } });
+  if (!await authorize(change ? 'change the backup password' : 'set up backups')) return false;
+  const pw = await askSecret({ title: change ? 'Change backup password' : 'Choose a backup password', label: 'Backup password (12 characters or more)', confirm: true, yes: 'Save password',
+    text: (change ? 'New backups use a new key and this password. Your other devices will ask for it at their next sync. Copies you already saved still open with the old one. ' : 'You will need this to open the backup on another device. ') + 'It cannot be reset, so write it down.',
+    check: async p => { if (p.length < 12) return 'Use at least 12 characters. A few unrelated words work well.'; if (weakSecret(p)) return 'That is too easy to guess. Try a few unrelated words.'; try { await Vault.setBackupPassword(p); } catch { return 'Could not save it on this device.'; } } });
   if (pw && change) { toast('Backup password changed'); linkedSoon(); }
   if (pw) render();
   return !!pw;
 }
 async function saveBackup() {
+  if (!await authorize('save a backup')) return;
   const first = !Vault.meta.backup;
   if (first && !await newBackupPassword()) return;
   const files = Vault.list('file'), size = files.reduce((t, f) => t + (f.size || 0), 0);
@@ -481,33 +507,38 @@ async function saveBackup() {
     catch (e) { console.error(e); toast('Could not prepare the backup.'); return; } finally { close(); }
   } else file = new File([await Vault.backupText()], `restoration-backup-${today()}.txt`, { type: 'text/plain' });
   const send = async () => { if (isMobile && await share(file, 'Restoration Planner backup')) return; download(file); toast(`Saved ${file.name}. Move it to your cloud folder.`); };
-  if (!full && !(first && isIOS)) return send();
+  if (!full && !isMobile) return send();
   // Phones only open the share menu right after a tap, so ask for one once the file is ready.
   openDialog(close => h('div.box.small', h('h2', 'Your backup is ready'), h('p', `${file.name}, ${fileSize(file.size)}.`), missing > 0 && h('p.error', `${missing} ${missing === 1 ? 'file is' : 'files are'} stored only on another device, so this backup does not contain ${missing === 1 ? 'it' : 'them'}.`),
     h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'button', onclick: () => { close(); send(); } }, 'Save file'))));
 }
 function pickFiles({ accept, multiple } = {}) {
   return new Promise(res => {
-    const i = h('input', { type: 'file', hidden: true, accept, multiple, onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } });
+    const i = h('input', { type: 'file', hidden: true, accept, multiple, onchange: () => done([...i.files]), oncancel: () => done([]) });
+    // Recording a video or browsing for a file can outlast the auto-lock, so it waits, for up to 15 minutes.
+    UI.hold = Date.now() + 15 * 60000;
+    const done = v => { UI.hold = 0; UI.last = Date.now(); i.remove(); res(v); };
     document.body.append(i); i.click();
   });
 }
-function backupPasswordPrompt(f) {
+function backupPasswordPrompt(f, own) {
   let got = null;
   return askSecret({ title: 'Enter the backup password', text: 'This is the backup password chosen when the file was made, not your PIN.', label: 'Backup password', yes: 'Open backup',
-    check: async p => { try { got = await Vault.openWithPassword(f, p); } catch { return 'That password does not open this backup.'; } } }).then(() => got);
+    check: async p => { try { got = await Vault.openWithPassword(f, p, own); } catch { return 'That password does not open this backup.'; } } }).then(() => got);
 }
 // Merge a parsed backup into the open vault. Returns false if the person cancelled.
-async function mergeBackup(f) {
+// `adopt` is for the person's own cloud copy. Any other backup only adds its records: taking on its key would
+// let whoever made it read this device's future backups.
+async function mergeBackup(f, adopt) {
   const same = await Vault.openWithOwnKey(f);
   if (same) {
-    await Vault.absorb(f, same);
+    await Vault.absorb(same);
     return true;
   }
-  const got = await backupPasswordPrompt(f);
+  const got = await backupPasswordPrompt(f, adopt);
   if (!got || !Vault.isOpen) return false;
   mergeItems(Vault.items, got.items);
-  await Vault.adopt(got.dek, f.backup);
+  await (adopt ? Vault.adopt(got.dek, f.backup) : Vault.save());
   return true;
 }
 async function bringFiles(f) {
@@ -526,6 +557,7 @@ async function openBackup() {
 
 const FILE_TYPES = [{ description: 'Restoration Planner backup', accept: { 'text/plain': ['.txt'] } }];
 async function linkFile(create) {
+  if (!await authorize('copy your data to a synced file')) return;
   let handle;
   try { handle = create ? await showSaveFilePicker({ suggestedName: 'restoration-planner-sync.txt', types: FILE_TYPES }) : (await showOpenFilePicker({ types: FILE_TYPES }))[0]; }
   catch (e) { if (e.name !== 'AbortError') toast('This browser could not open the file picker.'); return; }
@@ -543,7 +575,7 @@ let linkTimer, syncing = null;
 function linkedSoon() { Cloud.soon(); if (!UI.linked) return; clearTimeout(linkTimer); linkTimer = setTimeout(() => syncLinked(false), 1200); }
 async function syncLinked(asked, overwrite) {
   while (syncing) await syncing;
-  let free; syncing = new Promise(r => { free = r; });
+  let free; const mine = syncing = new Promise(r => { free = r; }), ses = Vault.ses;
   const handle = UI.linked;
   const state = s => { UI.linkState = s; if (Vault.isOpen && UI.tab === 'settings') render(); };
   try {
@@ -556,34 +588,75 @@ async function syncLinked(asked, overwrite) {
     // A file that is not ours is never overwritten unless the person just created it in the save picker.
     const f = overwrite ? null : await syncText(handle);
     if (f) {
-      if (asked) { if (!await mergeBackup(f)) { state('Not synced. The backup password is needed.'); return; } }
+      if (asked) { if (!await mergeBackup(f, true)) { state('Not synced. The backup password is needed.'); return; } }
       else {
         const theirs = await Vault.openWithOwnKey(f);
         if (!theirs) { state('Paused. Choose Sync now and enter the backup password.'); return; }
-        if (await Vault.absorb(f, theirs)) render();
+        if (await Vault.absorb(theirs)) render();
       }
     }
-    if (!Vault.isOpen) return;
+    if (!ses || Vault.ses !== ses) return;
     if (!Vault.meta.backup) { state('Paused. Set a backup password first.'); return; }
-    const out = await Vault.backupText(), w = await handle.createWritable();
+    const out = await Vault.backupText(ses), w = await handle.createWritable();
     await w.write(out); await w.close();
     state(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
     if (asked) { render(); toast('Synced'); }
   } catch (e) {
     console.error(e);
     state(e.name === 'NotFoundError' ? 'The file was moved or deleted. Unlink it, then link it again.' : 'Could not sync. ' + (e.message || ''));
-  } finally { syncing = null; free(); }
+  } finally { if (syncing === mine) syncing = null; free(); }
 }
 
 // ---- Lock ----
 function secretRules(mode, s) {
   if (mode === 'pin') return !/^\d+$/.test(s) ? 'Use numbers only for a PIN.' : s.length < 6 ? 'Use at least 6 digits.' : /^(\d)\1+$/.test(s) || '01234567890'.includes(s) || '09876543210'.includes(s) ? 'That PIN is too easy to guess.' : '';
-  return s.length < 8 ? 'Use at least 8 characters.' : '';
+  return s.length < 8 ? 'Use at least 8 characters.' : weakSecret(s) ? 'That password is too easy to guess.' : '';
+}
+function weakSecret(s) {
+  const t = s.toLowerCase(), letters = t.replace(/[^a-z]/g, '');
+  return /^\d+$/.test(t) || new Set(t).size < 5 || ['abcdefghijklmnopqrstuvwxyz0123456789', 'qwertyuiopasdfghjklzxcvbnm'].some(r => r.includes(t) || (letters.length > 5 && r.includes(letters)))
+    || ['password', 'passwort', 'passphrase', 'letmein', 'welcome', 'iloveyou', 'admin', 'qwerty', 'monkey', 'dragon', 'football', 'baseball', 'sunshine', 'princess', 'restoration', 'restorationplanner'].includes(letters);
+}
+// Slows down guessing, and remembers across reloads.
+const Guard = {
+  read() { try { return JSON.parse(localStorage.getItem('guard')) || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } },
+  write(g) { try { localStorage.setItem('guard', JSON.stringify(g)); } catch { /* storage blocked */ } },
+  wait() {
+    const g = this.read(), s = Math.ceil((g.until - Date.now()) / 1000);
+    if (s <= 300) return Math.max(0, s);
+    this.write({ n: g.n, until: Date.now() + 300000 }); // The device clock was moved back.
+    return 300;
+  },
+  fail() { const n = this.read().n + 1; this.write({ n, until: n >= 5 ? Date.now() + Math.min(300, 5 * 2 ** (n - 5)) * 1000 : 0 }); },
+  clear() { try { localStorage.removeItem('guard'); } catch { /* storage blocked */ } },
+  text: s => `Too many tries. Wait ${s} ${s === 1 ? 'second' : 'seconds'}.`
+};
+let confirmedAt = 0;
+// Nothing leaves the app until the person proves who they are. Returns 'recent', 'asked' or null.
+async function authorize(what) {
+  if (Vault.meta.lock.mode !== 'none') {
+    if (Date.now() - confirmedAt < 120000) return 'recent';
+    if (!await confirmLock(`Confirm it is you to ${what}`) || !Vault.isOpen) return null;
+  } else {
+    if (!await ask({ title: 'Set a PIN or password first', text: `Your data only leaves this app with your PIN or password, so that nobody else can take it. Set one to ${what}.`, yes: 'Set one now' })) return null;
+    const ok = await new Promise(res => openDialog(close => lockForm({ yes: 'Save', cancel: () => { close(); res(false); }, done: async (mode, secret) => { await Vault.setLock(mode, secret); close(); render(); res(true); } }), { onCancel: c => { c(); res(false); } }));
+    if (!ok) return null;
+  }
+  confirmedAt = Date.now();
+  return 'asked';
+}
+// Phones only open the share menu right after a tap, and checking a PIN uses the first one up.
+function tapToContinue(name) {
+  return new Promise(res => openDialog(close => h('div.box.small', h('h2', 'Your file is ready'), h('p', name), h('div.actions', h('button.plain', { type: 'button', onclick: () => { close(); res(false); } }, 'Cancel'), h('button.primary', { type: 'button', onclick: () => { close(); res(true); } }, 'Continue'))), { onCancel: c => { c(); res(false); } }));
 }
 async function confirmLock(title) {
   if (Vault.meta.lock.mode === 'none') return true;
   const pin = Vault.meta.lock.mode === 'pin';
-  return !!await askSecret({ title, label: pin ? 'Current PIN' : 'Current password', numeric: pin, yes: 'Continue', check: async s => await Vault.check(s) ? '' : `That ${pin ? 'PIN' : 'password'} is not right.` });
+  return !!await askSecret({ title, label: pin ? 'Current PIN' : 'Current password', numeric: pin, yes: 'Continue', check: async s => {
+    const w = Guard.wait(); if (w) return Guard.text(w);
+    if (await Vault.check(s)) { Guard.clear(); return ''; }
+    Guard.fail(); return `That ${pin ? 'PIN' : 'password'} is not right.`;
+  } });
 }
 async function changeLock() {
   if (!await confirmLock('Confirm it is you')) return;
@@ -599,7 +672,7 @@ function lockForm({ yes, cancel, skip, done, title = 'Choose a PIN or password' 
   const a = mk(), b = mk(), la = h('span'), hint = h('p.hint'), err = h('p.error', { role: 'alert' }), goBtn = h('button.primary', { type: 'submit' }, yes);
   const set = m => { mode = m; for (const i of [a, b]) { i.value = ''; i.setAttribute('inputmode', m === 'pin' ? 'numeric' : 'text'); } err.textContent = '';
     la.textContent = m === 'pin' ? 'PIN (6 digits or more)' : 'Password (8 characters or more)';
-    hint.textContent = m === 'pin' ? 'A PIN is quicker to type. A password is harder to break if someone copies the data off this device.' : 'It cannot be reset if you forget it, so write it down somewhere safe.'; };
+    hint.textContent = m === 'pin' ? 'A PIN keeps out people who pick up your device. A password also protects you if someone copies the data off it.' : 'It cannot be reset if you forget it, so write it down somewhere safe.'; };
   set('pin');
   const run = async (m, s) => { goBtn.disabled = true; try { await done(m, s); } catch (e) { console.error(e); err.textContent = 'Could not save on this device. Private browsing windows often block this.'; } goBtn.disabled = false; };
   return h('form.box.small', { onsubmit: e => { e.preventDefault(); const bad = secretRules(mode, a.value) || (a.value !== b.value ? 'The two entries do not match.' : ''); err.textContent = bad; if (!bad) run(mode, a.value); } },
@@ -607,28 +680,56 @@ function lockForm({ yes, cancel, skip, done, title = 'Choose a PIN or password' 
     h('label.field', la, a), h('label.field', h('span', 'Enter it again'), b), err, hint,
     h('div.actions', cancel && h('button.plain', { type: 'button', onclick: cancel }, 'Cancel'), skip && h('button.plain', { type: 'button', onclick: () => run('none') }, 'Skip for now'), goBtn));
 }
-async function lockNow() {
+// Drop every key and every decrypted thing, then show the right first screen.
+function closeVault() {
+  clearTimeout(linkTimer); Cloud.stop();
+  syncing = null; confirmedAt = 0;
+  Vault.lock(); Urls.clear();
+  for (const e of [...openDialogs]) { try { e.end(); } catch (x) { console.error(x); } e.close(); }
+  UI.form = null; UI.linked = null; UI.linkState = '';
+  $('#toast').className = ''; $('#toast').replaceChildren(); $('#toast').hidePopover?.();
+  $('#app').replaceChildren();
+}
+// A half-typed form is sealed with the data key and comes back after unlocking.
+async function keepDraft() {
+  const snap = UI.form?.snapshot(), dek = Vault.dek; UI.draft = null;
+  if (snap && dek) try { UI.draft = await Crypt.seal(dek, snap); } catch (e) { console.error(e); }
+}
+async function lockNow({ quiet } = {}) {
   if (!Vault.isOpen || Vault.meta.lock.mode === 'none') return;
-  const snap = UI.form?.snapshot();
-  try {
-    await Vault.queue;
-    if (snap) UI.draft = await Crypt.seal(Vault.dek, snap);
-  } finally {
-    clearTimeout(linkTimer); clearTimeout(Cloud.timer); Cloud.timer = Cloud.access = null; Cloud.state = '';
-    UI.form = null; Vault.lock(); Urls.clear();
-    document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); });
-    $('#toast').className = ''; $('#toast').replaceChildren();
-    boot();
-  }
+  const keep = keepDraft();
+  closeVault();
+  if (!quiet) tell('lock');
+  await keep; await boot();
 }
 async function eraseAll() {
   if (!await ask({ title: 'Erase everything on this device?', text: 'All vehicles, parts, inventory, owners, photos, videos and manuals stored here will be gone for good unless you have a backup.', yes: 'Erase', danger: true, typed: 'ERASE' })) return;
-  await Vault.queue; Vault.lock(); Urls.clear(); Files.keys = new Set(); UI.linked = null; UI.draft = null;
-  await DB.clear(); boot();
+  await Promise.race([Cloud.revoke(), new Promise(r => setTimeout(r, 3000))]);
+  closeVault(); UI.draft = null; Files.keys = new Set(); Guard.clear();
+  await Vault.exclusive(() => DB.clear());
+  tell('erase'); await boot();
 }
+// Windows of the app keep each other up to date, and lock and erase together.
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('restoration-planner') : null;
+const tell = k => channel?.postMessage(k);
+async function catchUp() {
+  if (!Vault.isOpen) { if (UI.screen === 'welcome' && await Vault.stored()) await boot(); return; }
+  if (await Vault.refresh()) { await Files.load(); render(); }
+}
+if (channel) channel.onmessage = e => {
+  if (e.data === 'lock') lockNow({ quiet: true });
+  else if (e.data === 'erase') { if (Vault.isOpen) Vault.onGone('erased'); else boot(); }
+  else catchUp().catch(console.error);
+};
+Vault.onSaved = () => tell('saved');
+Vault.onGone = async why => {
+  const keep = why === 'locked' ? keepDraft() : (UI.draft = null);
+  closeVault(); await keep; await boot();
+  toast(why === 'erased' ? 'The data was erased in another window.' : 'The lock was changed in another window. Open the app again here.');
+};
 
 // ---- Shell ----
-async function pickVehicle(id) { Vault.prefs.vehicle = id; UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(Vault.save()); }
+async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(p); }
 function openMore() {
   openDialog(close => h('div.box.small.moremenu', h('h2', 'More pages'), TABS.filter(([k]) => !MAIN_TABS.has(k)).map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => { close(); go(k); } }, icon(k), h('span', l))),
     h('button.plain', { type: 'button', onclick: close }, 'Close')));
@@ -638,8 +739,10 @@ function render() {
   if (!Vault.isOpen) return;
   const v = current(), all = vehicles();
   $('#app').className = 'open';
-  const oldMain = $('main'), y = scrollY;
-  const main = h('main', { tabindex: -1 }, previewNote(), PAGES[UI.tab]());
+  const oldMain = $('main'), y = scrollY, had = document.activeElement;
+  // Redrawing would otherwise drop keyboard and screen reader users back to the top of the page.
+  const spot = had && $('#app').contains(had) && !had.matches('main') ? [had.tagName, had.getAttribute('aria-label') || had.textContent] : null;
+  const main = h('main', { tabindex: -1 }, PAGES[UI.tab]());
   const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button' + (MAIN_TABS.has(k) ? '' : '.sec'), { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))),
     h('button.morebtn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-current': MAIN_TABS.has(UI.tab) ? null : 'page', onclick: openMore }, icon('more'), h('span', 'More')));
   const top = h('header.top', h('span.brand', 'Restoration Planner'),
@@ -648,11 +751,12 @@ function render() {
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);
   if (oldMain) scrollTo(0, y);
+  if (spot) [...$('#app').querySelectorAll(spot[0])].find(e => (e.getAttribute('aria-label') || e.textContent) === spot[1])?.focus({ preventScroll: true });
 }
-function gate(...kids) { $('#app').className = 'gate'; $('#app').replaceChildren(h('main', h('div.gatebrand', icon('vehicle'), h('span', 'Restoration Planner')), previewNote(), kids)); $('#app input:not([type=radio])')?.focus(); }
+function gate(...kids) { $('#app').className = 'gate'; $('#app').replaceChildren(h('main', h('div.gatebrand', icon('vehicle'), h('span', 'Restoration Planner')), kids)); $('#app input:not([type=radio])')?.focus(); }
 
 async function entered() {
-  UI.fails = 0; UI.last = Date.now();
+  UI.last = Date.now(); UI.screen = 'open';
   await Files.load();
   if (UI.draft) { let d = null; try { d = await Crypt.open(Vault.dek, UI.draft); } catch {} UI.draft = null; render();
     if (d) { const rec = d.id && Vault.items.get(d.id); if (!d.id || (rec && !rec.del)) openForm(d.type, rec || null, d); } }
@@ -665,55 +769,67 @@ async function entered() {
 }
 
 async function boot() {
-  let rec;
+  let rec; UI.screen = '';
+  if (embedded) { gate(h('div.box.small', h('h2', 'Open the app in its own window'), h('p', 'For your security it does not run inside another page or a file preview. Open its web address, or download the file and open it in Edge or Chrome.'))); return; }
   if (!window.crypto?.subtle) { gate(h('div.box.small', h('h2', 'Open this over a secure address'), h('p', 'Encryption only works when the address starts with https. Ask whoever hosts the app for that link.'))); return; }
   try { rec = await Vault.stored(); }
   catch (e) { console.error(e); gate(h('div.box.small', h('h2', 'Storage is blocked'), h('p', 'This browser is not letting the app store data. Turn off private browsing, then reload.'))); return; }
   if (!rec) return welcome();
-  if (rec.lock.mode === 'none') { try { await Vault.unlock(rec); return entered(); } catch (e) { console.error(e); return cannotOpen(); } }
+  if (rec.lock.mode === 'none') { try { await Vault.unlock(rec); return await entered(); } catch (e) { console.error(e); return cannotOpen(); } }
   unlockScreen(rec);
 }
 function cannotOpen() { gate(h('div.box.small', h('h2', 'This data cannot be opened'), h('p', 'The key stored in this browser is missing. If you have a backup, erase this copy and restore from it.'), h('div.actions', h('button.danger', { type: 'button', onclick: eraseAll }, 'Erase and start over')))); }
 function unlockScreen(rec) {
   const pin = rec.lock.mode === 'pin', word = pin ? 'PIN' : 'password';
   const i = h('input', { type: 'password', inputmode: pin ? 'numeric' : null, autocomplete: 'current-password', required: true }), err = h('p.error', { role: 'alert' }), b = h('button.primary', { type: 'submit' }, 'Unlock');
-  gate(h('form.box.small', { onsubmit: async e => {
-    e.preventDefault(); b.disabled = true; b.textContent = 'Unlocking'; err.textContent = '';
-    try { await Vault.unlock(await Vault.stored(), i.value); i.value = ''; return entered(); }
-    catch {
-      UI.fails++; i.select();
-      const wait = UI.fails >= 5 ? Math.min(60, 5 * 2 ** (UI.fails - 5)) : 0;
-      err.textContent = `That ${word} is not right.` + (wait ? ` Try again in ${wait} seconds.` : '');
-      if (wait) await new Promise(r => setTimeout(r, wait * 1000));
-      b.disabled = false; b.textContent = 'Unlock';
+  gate(h('form.box.small', { onsubmit: async () => {
+    const w = Guard.wait(); if (w) { err.textContent = Guard.text(w); return; }
+    b.disabled = true; b.textContent = 'Unlocking'; err.textContent = '';
+    try {
+      const now = await Vault.stored(); if (!now) return await boot();
+      await Vault.unlock(now, i.value); i.value = ''; Guard.clear();
+      return await entered();
+    } catch (e) {
+      // Only a failed decryption means a wrong secret; storage trouble must not look like one.
+      if (e.name === 'OperationError') { Guard.fail(); const s = Guard.wait(); err.textContent = `That ${word} is not right.` + (s ? ' ' + Guard.text(s) : ''); i.select(); }
+      else { console.error(e); err.textContent = `This device could not read its storage. Your ${word} may be fine. Close the app and open it again.`; }
     }
+    b.disabled = false; b.textContent = 'Unlock';
   } }, h('h2', `Enter your ${word}`), h('label.field', h('span', pin ? 'PIN' : 'Password'), i), err, h('div.actions', b)),
     h('p.gatefoot', h('button.link', { type: 'button', onclick: eraseAll }, `Forgot your ${word}?`), ' You can erase this device and restore from a backup.'));
 }
 function welcome(restored, source) {
   gate(lockForm({ title: restored ? 'Backup opened. Protect it on this device' : 'Protect your project data', yes: 'Continue', skip: true,
-    done: async (mode, secret) => { await Vault.create({ mode, secret, ...restored }); await entered(); if (source?.files) { await bringFiles(source); render(); } } }),
+    done: async (mode, secret) => {
+      try { await Vault.create({ mode, secret, items: restored }); } catch (e) { if (e.why === 'exists') return boot(); throw e; }
+      await entered(); if (source?.files) { await bringFiles(source); render(); }
+    } }),
     !restored && h('p.gatefoot', 'Used the app before? ', h('button.link', { type: 'button', onclick: async () => {
       const [file] = await pickFiles(); if (!file) return;
-      try { const f = await Vault.readBackup(file), got = await backupPasswordPrompt(f); if (got) welcome({ dek: got.dek, items: got.items, backup: f.backup }, f); }
+      try { const f = await Vault.readBackup(file), got = await backupPasswordPrompt(f); if (got) welcome(got.items, f); }
       catch (e) { toast(e.message); }
     } }, 'Restore from a backup'), h('br'), 'Using Dropbox? Continue, then connect it in Settings.'));
+  UI.screen = 'welcome';
 }
+
+// ---- Keeping data inside the app ----
+// The browser's own ways of saving what is on screen would skip the PIN, so they are switched off here.
+for (const ev of ['contextmenu', 'dragstart']) addEventListener(ev, e => { if (e.target.closest?.('img, video, canvas, .viewer')) e.preventDefault(); }, true);
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && ['s', 'p'].includes(e.key.toLowerCase())) { e.preventDefault(); if (Vault.isOpen) toast('Use Reports to save or share your data.'); } }, true);
+for (const ev of ['copy', 'cut']) addEventListener(ev, e => { if (Vault.isOpen && !e.target.closest?.('input, textarea')) e.preventDefault(); }, true);
 
 // ---- Auto-lock and other windows ----
 for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { if (!expired()) UI.last = Date.now(); }, true);
-function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() - UI.last > m * 60000; }
+function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() > (UI.hold || 0) && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) Cloud.flush();
-  if (document.hidden || !Vault.isOpen) return;
+  // Keep the app switcher's picture of the screen blank when a lock is set.
+  document.documentElement.classList.toggle('covered', document.hidden && Vault.isOpen && Vault.meta.lock.mode !== 'none');
+  if (document.hidden) { Cloud.flush(); return; }
+  if (!Vault.isOpen) { catchUp().catch(console.error); return; }
   if (expired()) return lockNow();
-  const rec = await Vault.stored();
-  if (!rec) { Vault.lock(); return location.reload(); }
-  if (rec.rev !== Vault.rev) {
-    try { const d = await Crypt.open(Vault.dek, rec.data); mergeItems(Vault.items, cleanItems(d.items)); Object.assign(Vault, { rev: rec.rev, prefs: d.prefs || {}, meta: { v: 1, lock: rec.lock, backup: rec.backup } }); render(); }
-    catch { Vault.lock(); location.reload(); return; }
-  }
+  await catchUp().catch(console.error);
+  if (!Vault.isOpen) return;
   if (UI.linked) syncLinked(false);
   Cloud.sync();
 });

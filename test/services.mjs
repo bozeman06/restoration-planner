@@ -1,10 +1,10 @@
 // Tool rentals, mechanics and towing.
 import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
-const docs = path.resolve('docs'), shots = path.resolve('shots'), fx = n => path.resolve('test/fixtures', n); fs.mkdirSync(shots, { recursive: true });
+const docs = path.resolve('test-build'), shots = path.resolve('shots'), fx = n => path.resolve('test/fixtures', n); fs.mkdirSync(shots, { recursive: true });
 let old = null;
 const srv = http.createServer((q, s) => { const f = path.join(docs, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f) || (old && q.url !== '/')) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(old || fs.readFileSync(f)); }).listen(0);
 const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' }), problems = [];
-const page = async o => { const c = await b.newContext({ acceptDownloads: true, locale: 'en-US', viewport: { width: 1280, height: 850 }, ...o }); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('console', m => m.type() === 'error' && problems.push(m.text().slice(0, 300))); p.on('pageerror', e => problems.push('PAGEERROR ' + e.message)); return p; };
+const page = async o => { const c = await b.newContext({ acceptDownloads: true, locale: 'en-US', viewport: { width: 1280, height: 850 }, ...o }); await c.addInitScript(() => addEventListener('DOMContentLoaded', () => { try { authorize = async () => 'recent'; } catch { /* old build */ } })); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('console', m => m.type() === 'error' && problems.push(m.text().slice(0, 300))); p.on('pageerror', e => problems.push('PAGEERROR ' + e.message)); return p; };
 const T = async (n, f) => { try { await f(); console.log('ok  ', n); } catch (e) { console.log('FAIL', n, '\n', e.message.slice(0, 700)); process.exitCode = 1; } };
 const btn = (p, n) => p.getByRole('button', { name: n, exact: true });
 const nav = async (p, n) => { const b = p.locator('nav').getByRole('button', { name: n, includeHidden: true }); await b.waitFor({ state: 'attached' }); if (await b.isVisible()) return b.click(); await p.locator('.morebtn').click(); await p.locator('.moremenu').getByRole('button', { name: n }).click(); };

@@ -129,8 +129,11 @@ function sortVideos(list) { return list.sort((a, b) => (a.topic || '\uffff').loc
 function findLinks(text) {
   const out = []; let at = 0;
   for (const m of String(text).matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"]+/gi)) {
-    let raw = m[0].replace(/[.,;:!?'\]}]+$/, '');
-    while (raw.endsWith(')') && raw.split(')').length > raw.split('(').length) raw = raw.slice(0, -1);
+    let raw = m[0].slice(0, 2000), end = raw.length, open = 0;
+    for (const c of raw) open += c === '(' ? 1 : c === ')' ? -1 : 0;
+    // Drop closing punctuation that belongs to the sentence, but keep brackets that belong to the address.
+    while (end && (".,;:!?'}]".includes(raw[end - 1]) || (raw[end - 1] === ')' && open < 0))) { if (raw[end - 1] === ')') open++; end--; }
+    raw = raw.slice(0, end);
     const url = parseUrl(raw); if (!url) continue;
     if (m.index > at) out.push({ text: text.slice(at, m.index) });
     out.push({ text: raw, url }); at = m.index + raw.length;

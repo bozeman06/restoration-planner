@@ -50,6 +50,7 @@ const Cloud = {
   download: (path) => Cloud.call('content', 'files/download', { path }),
   upload: (path, body, mode) => Cloud.call('content', 'files/upload', { path, mode, autorename: false, mute: true }, body),
 
+  stop() { clearTimeout(this.timer); this.timer = this.access = this.running = null; this.again = false; this.state = ''; },
   soon() { if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.sync(); }, 2500); },
   flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.sync(); } },
 
@@ -57,47 +58,48 @@ const Cloud = {
   async sync({ asked, opening } = {}) {
     if (!this.on) return;
     if (this.running) { this.again = true; if (asked) { await this.running; return this.sync({ asked }); } return; }
-    let free; this.running = new Promise(r => { free = r; });
+    let free; const mine = this.running = new Promise(r => { free = r; }), ses = Vault.ses;
     try {
-      do { this.again = false; await this.once(asked, opening); } while (this.again && this.on);
+      do { this.again = false; await this.once(asked, opening); } while (this.again && this.on && Vault.ses === ses);
     } catch (e) {
-      if (!Vault.isOpen) return;
+      if (Vault.ses !== ses || e.why) return;
       const text = { offline: 'Offline. Changes are saved here and will sync when you are back online.', signin: 'Dropbox needs you to sign in again. Disconnect, then connect.', busy: 'Dropbox is busy. The app will try again on your next change.',
         full: 'Your Dropbox is full. Changes are saved on this device only.', scope: 'The Dropbox app is missing a permission. Turn on files.metadata.read, files.content.read and files.content.write, then disconnect and connect again.', conflict: 'Another device is saving at the same time. The app will try again on your next change.' }[e.kind];
       this.say(text || 'Could not sync with Dropbox. ' + (e.message || ''));
       if (!text) console.error(e);
       if (asked || (opening && e.kind === 'signin')) toast(this.state);
-    } finally { this.running = null; free(); }
+    } finally { if (this.running === mine) this.running = null; free(); }
   },
 
   async once(asked, opening) {
     this.say('Checking Dropbox…');
-    let pulled = false;
+    let pulled = false; const ses = Vault.ses, live = () => Vault.ses === ses;
     for (let n = 0; ; n++) {
       const r = await this.download(DATA_PATH);
       let rev = null, theirs = null, f = null;
       if (r) {
         rev = JSON.parse(r.headers.get('dropbox-api-result')).rev;
         f = await Vault.readBackup(await r.blob());
-        if (!Vault.isOpen) return;
+        if (!live()) return;
         theirs = await Vault.openWithOwnKey(f);
-        if (theirs) { if (await Vault.absorb(f, theirs)) pulled = true; }
+        if (theirs) { if (await Vault.absorb(theirs)) { pulled = true; render(); } }
         else {
           if (!asked) { this.say('Paused. Choose Sync now and enter the backup password.'); if (opening) toast(this.state); return; }
-          if (!await mergeBackup(f)) { this.say('Not synced. The backup password is needed.'); return; }
-          theirs = await Vault.openWithOwnKey(f); pulled = true;
+          if (!await mergeBackup(f, true)) { this.say('Not synced. The backup password is needed.'); return; }
+          if (!live()) return;
+          theirs = await Vault.openWithOwnKey(f); pulled = true; render();
         }
       }
-      if (!Vault.isOpen) return;
-      if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } }
-      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.get(id); return !t || m.u > t.u; }) || (Vault.meta.backup.at || 0) > (f.backup.at || 0);
+      if (!live()) return;
+      if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } if (!live()) return; }
+      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.items.get(id); return !t || m.u > t.u; }) || theirs.stale || JSON.stringify(f.backup) !== JSON.stringify(ses.meta.backup);
       if (!newer) break;
-      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText()]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
+      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText(ses)]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
       catch (e) { if (e.kind !== 'conflict' || n >= 4) throw e; } // Someone saved in between: pull again and merge.
     }
     if (pulled) { render(); if (opening) toast('Updated from Dropbox'); }
     await this.syncFiles();
-    if (!Vault.isOpen) return;
+    if (!live()) return;
     this.say(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
     if (asked) toast('Synced with Dropbox');
   },
@@ -113,10 +115,11 @@ const Cloud = {
       const keys = [...Array.from({ length: rec.chunks || 0 }, (_, i) => `${rec.id}/${i}`), ...(rec.thumb ? [`${rec.id}/t`] : [])];
       if (rec.del) continue;
       for (const k of keys) if (Files.keys.has(k) && !there.has(nameOf(k))) up.push(k);
-      if (rec.thumb && !Files.keys.has(`${rec.id}/t`) && there.has(`${rec.id}_t`)) await this.fetchPiece(`${rec.id}/t`);
+      if (rec.thumb && !Files.keys.has(`${rec.id}/t`) && there.has(`${rec.id}_t`)) await this.fetchPiece(rec, `${rec.id}/t`);
       if (!Vault.isOpen) return;
     }
-    const gone = new Set(recs.filter(x => x.del).map(x => x.id));
+    // Wait a day before removing deleted files from Dropbox, so Undo and other devices can still reach them.
+    const gone = new Set(recs.filter(x => x.del && Date.now() - x.u > DAY).map(x => x.id));
     for (const name of there) if (gone.has(name.split('_')[0])) { await this.call('api', 'files/delete_v2', { path: '/files/' + name }); if (!Vault.isOpen) return; }
     for (const [n, k] of up.entries()) {
       this.say(`Uploading files, ${n + 1} of ${up.length}…`);
@@ -126,18 +129,19 @@ const Cloud = {
     }
     if (UI.tab === 'vehicle' && !document.querySelector('dialog')) render();
   },
-  async fetchPiece(k) {
+  async fetchPiece(rec, k) {
     const r = await this.download('/files/' + k.replace('/', '_')); if (!r) return false;
-    await Files.put(k, { at: Date.now(), d: await r.arrayBuffer() }); return true;
+    return Files.putChecked(rec, k, await r.arrayBuffer());
   },
   // Bring one file to this device when it is opened.
   async fetchFile(rec, tick) {
     if (!this.on) return false;
-    for (let i = 0; i < rec.chunks; i++) { if (Files.keys.has(`${rec.id}/${i}`)) continue; tick?.(i + 1, rec.chunks); UI.last = Date.now(); if (!await this.fetchPiece(`${rec.id}/${i}`)) return false; }
+    for (let i = 0; i < rec.chunks; i++) { if (Files.keys.has(`${rec.id}/${i}`)) continue; tick?.(i + 1, rec.chunks); UI.last = Date.now(); if (!await this.fetchPiece(rec, `${rec.id}/${i}`)) return false; }
     return true;
   },
 
   async connect() {
+    if (!await authorize('connect Dropbox')) return;
     const verifier = b64url(rand(48)), challenge = b64url(await crypto.subtle.digest('SHA-256', te.encode(verifier)));
     const url = key => 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: key, token_access_type: 'offline', code_challenge_method: 'S256', code_challenge: challenge });
     openDialog(close => {
@@ -154,8 +158,8 @@ const Cloud = {
           const j = await this.tokenCall({ grant_type: 'authorization_code', code: code.value.trim(), client_id: key.value.trim(), code_verifier: verifier });
           if (!j.refresh_token) throw new CloudError('signin');
           this.access = j.access_token; this.until = Date.now() + (j.expires_in - 300) * 1000;
-          Vault.prefs.dropbox = { key: key.value.trim(), refresh: j.refresh_token }; Vault.touched = true;
-          await Vault.save(); close(); render();
+          if (!Vault.isOpen) return;
+          await Vault.setPref('dropbox', { key: key.value.trim(), refresh: j.refresh_token }); close(); render();
           await this.sync({ asked: true }); render();
         } catch (e) { console.warn(e.message); err.textContent = e.kind === 'offline' ? 'Could not reach Dropbox. Check your connection.' : e.kind === 'signin' ? 'Dropbox did not accept that code. Codes work once, so open Dropbox again for a new one.' : 'Could not connect. Try again in a minute.'; }
         go.disabled = false;
@@ -164,12 +168,13 @@ const Cloud = {
         h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), go));
     });
   },
+  // Tell Dropbox to cancel this device's access. Returns false if it could not be reached.
+  async revoke() { if (!this.on) return true; try { await this.call('api', 'auth/token/revoke', null); return true; } catch (e) { return e.kind === 'signin'; } },
   async disconnect() {
     if (!await ask({ title: 'Disconnect Dropbox?', text: 'This device stops syncing. Your data stays here and in Dropbox.', yes: 'Disconnect' })) return;
-    this.call('api', 'auth/token/revoke', null).catch(() => {});
-    clearTimeout(this.timer); this.timer = null;
-    delete Vault.prefs.dropbox; Vault.touched = true; this.access = null; this.state = '';
-    await commit(Vault.save(), 'Dropbox disconnected'); render();
+    const done = await this.revoke(); if (!Vault.isOpen) return;
+    this.stop();
+    if (await commit(Vault.setPref('dropbox', undefined), done ? 'Dropbox disconnected' : 'Disconnected here, but Dropbox could not be told. Remove the app under Connected apps in your Dropbox settings.')) render();
   },
   card() {
     const b = (l, fn, c = '.plain') => h('button' + c, { type: 'button', onclick: fn }, l);
