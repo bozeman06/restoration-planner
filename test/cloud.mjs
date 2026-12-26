@@ -37,8 +37,8 @@ const wire = async p => p.context().route(/dropboxapi\.com/, async r => {
   return send(200, 'null');
 });
 const connect = async (p, pw, first) => {
-  await nav(p, 'Settings'); await btn(p, 'Connect Dropbox').click(); await p.getByLabel('Dropbox app key').fill('abcd1234efgh567'); const l = new URL(await p.getByRole('link', { name: 'Open Dropbox' }).getAttribute('href'));
-  assert.equal(l.origin + l.pathname, 'https://www.dropbox.com/oauth2/authorize'); assert.equal(l.searchParams.get('token_access_type'), 'offline'); const code = 'C' + Math.random(); codes.set(code, l.searchParams.get('code_challenge'));
+  await nav(p, 'Settings'); await btn(p, 'Connect Dropbox').click(); assert.equal(await p.getByLabel('Dropbox app key').count(), 0); const l = new URL(await p.getByRole('link', { name: 'Open Dropbox' }).getAttribute('href'));
+  assert.equal(l.origin + l.pathname, 'https://www.dropbox.com/oauth2/authorize'); assert.equal(l.searchParams.get('token_access_type'), 'offline'); assert.equal(l.searchParams.get('client_id'), 'jq576igpwdtavj1'); const code = 'C' + Math.random(); codes.set(code, l.searchParams.get('code_challenge'));
   await p.getByLabel('2. Paste').fill('wrong'); await btn(p, 'Connect').click(); await p.getByText('did not accept that code').waitFor(); await p.getByLabel('2. Paste').fill(code); await btn(p, 'Connect').click();
   if (first) { await p.getByText('Choose a backup password').waitFor(); for (const i of [0, 1]) await p.locator('dialog input').nth(i).fill(pw); await btn(p, 'Save password').click(); } else { await p.getByText('Enter the backup password').waitFor(); await p.locator('dialog input').fill(pw); await btn(p, 'Open backup').click(); }
   await p.getByText('Last synced at').waitFor();

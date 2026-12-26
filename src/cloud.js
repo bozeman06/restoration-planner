@@ -1,7 +1,7 @@
 // Automatic Dropbox sync. Only encrypted data is ever sent; Dropbox never receives a key or password.
 'use strict';
-// Identifies this app to Dropbox. It is public by design; there is no secret. Empty means Settings asks for one.
-const DROPBOX_KEY = '';
+// Identifies this app to Dropbox. It is public by design; there is no secret. If emptied, Settings asks for one.
+const DROPBOX_KEY = 'jq576igpwdtavj1';
 const DATA_PATH = '/planner-data.txt';
 const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
