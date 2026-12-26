@@ -1,6 +1,6 @@
 # Restoration Planner
 
-One web app for iPhone, iPad, Android and Windows. It works offline and has no server: your data stays in the browser, encrypted.
+One web app for iPhone, iPad, Android and Windows. It works offline and has no server of its own: your data stays in the browser, encrypted, plus any cloud storage you connect.
 
 ## Use it on Windows now
 Double-click `docs/index.html` and open it in Edge or Chrome.
@@ -15,6 +15,10 @@ Phones need the app at an https web address. Upload everything inside `docs/` to
 If you started with the Windows file, use Settings, Save a backup, then Open a backup in the hosted app.
 
 ## Cloud storage
+- Dropbox (all devices, automatic): the app pulls on opening and sends changes as you make them, files included. It needs a Dropbox app key:
+  1. At https://www.dropbox.com/developers/apps/create choose Scoped access, then App folder, and any name.
+  2. On the Permissions tab turn on `files.metadata.read`, `files.content.read` and `files.content.write`, then Submit.
+  3. Copy the App key from the Settings tab into the app under Settings, Connect Dropbox. To build it in, set `DROPBOX_KEY` in `src/cloud.js`. The key is public; never share the App secret.
 - Windows (Edge or Chrome): Settings, Create a synced file, and save it inside your OneDrive, Google Drive, Dropbox or iCloud folder. Changes copy to it while the app is open.
 - Phones: Save a backup and pick your cloud app; Open a backup on another device. Devices merge, and the newest edit of each item wins.
 

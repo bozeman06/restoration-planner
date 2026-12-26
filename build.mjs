@@ -2,11 +2,11 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'app', 'media', 'services', 'start'].map(f => r(`src/${f}.js`)).join('\n');
+const app = ['vault', 'reports', 'app', 'media', 'services', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n');
 const scripts = [lib, app].map(s => s.replace(/<\/script/gi, '<\\/script'));
 const pdf = ['pdf', 'pdf.worker'].map(f => r(`node_modules/pdfjs-dist/legacy/build/${f}.min.mjs`).replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'));
 const csp = ["default-src 'none'", "script-src " + [...scripts, ...pdf].map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' '),
-  "style-src 'unsafe-inline'", "img-src 'self' data: blob:", 'media-src blob:', 'font-src data:', "manifest-src 'self'", "worker-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
+  "style-src 'unsafe-inline'", "img-src 'self' data: blob:", 'media-src blob:', 'font-src data:', "manifest-src 'self'", "worker-src 'self'", "connect-src https://api.dropboxapi.com https://content.dropboxapi.com", "form-action 'none'", "base-uri 'none'"].join('; ');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">

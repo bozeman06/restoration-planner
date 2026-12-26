@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node test/e2e.mjs && node test/media.mjs && node test/services.mjs && node test/embed.mjs",
+    "test": "node test/e2e.mjs && node test/media.mjs && node test/services.mjs && node test/cloud.mjs && node test/embed.mjs",
     "build": "node build.mjs"
   },
   "keywords": [],

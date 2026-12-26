@@ -1,0 +1,182 @@
+// Automatic Dropbox sync. Only encrypted data is ever sent; Dropbox never receives a key or password.
+'use strict';
+// Identifies this app to Dropbox. It is public by design; there is no secret. Empty means Settings asks for one.
+const DROPBOX_KEY = '';
+const DATA_PATH = '/planner-data.txt';
+const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+class CloudError extends Error { constructor(kind, msg) { super(msg || kind); this.kind = kind; } }
+
+const Cloud = {
+  state: '', access: null, until: 0, running: null, again: false, timer: null,
+  get on() { return !!(Vault.isOpen && Vault.prefs.dropbox); },
+
+  say(s) { this.state = s; const e = $('#cloudstate'); if (e) e.textContent = s; },
+
+  async tokenCall(params) {
+    let r;
+    try { r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams(params) }); }
+    catch { throw new CloudError('offline'); }
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    if (r.status === 400 || r.status === 401) throw new CloudError('signin', j.error_description || j.error);
+    throw new CloudError('busy');
+  },
+  async token(fresh) {
+    if (!fresh && this.access && Date.now() < this.until) return this.access;
+    const d = Vault.prefs.dropbox; if (!d) throw new CloudError('signin');
+    const j = await this.tokenCall({ grant_type: 'refresh_token', refresh_token: d.refresh, client_id: d.key });
+    this.access = j.access_token; this.until = Date.now() + (j.expires_in - 300) * 1000;
+    return this.access;
+  },
+  // Returns the response, or null when Dropbox says the path does not exist.
+  async call(host, path, arg, body) {
+    for (let n = 0; ; n++) {
+      const headers = { Authorization: 'Bearer ' + await this.token(n > 0) };
+      let send = body, r;
+      if (host === 'api') { headers['Content-Type'] = 'application/json'; send = JSON.stringify(arg); }
+      else { headers['Dropbox-API-Arg'] = JSON.stringify(arg).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); if (body) headers['Content-Type'] = 'application/octet-stream'; }
+      try { r = await fetch(`https://${host}.dropboxapi.com/2/${path}`, { method: 'POST', headers, body: send, cache: 'no-store' }); } catch { throw new CloudError('offline'); }
+      if (r.ok) return r;
+      if (r.status === 401 && n === 0) continue;
+      const why = await r.text().catch(() => '');
+      if (r.status === 409 && why.includes('not_found')) return null;
+      if (r.status === 409 && why.includes('conflict')) throw new CloudError('conflict');
+      if (why.includes('insufficient_space')) throw new CloudError('full');
+      if (why.includes('missing_scope')) throw new CloudError('scope');
+      throw new CloudError(r.status === 401 ? 'signin' : r.status === 429 || r.status >= 500 ? 'busy' : 'other', `${r.status} ${why.slice(0, 200)}`);
+    }
+  },
+  download: (path) => Cloud.call('content', 'files/download', { path }),
+  upload: (path, body, mode) => Cloud.call('content', 'files/upload', { path, mode, autorename: false, mute: true }, body),
+
+  soon() { if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.sync(); }, 2500); },
+  flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.sync(); } },
+
+  // One sync at a time; a request made during a sync runs another one straight after.
+  async sync({ asked, opening } = {}) {
+    if (!this.on) return;
+    if (this.running) { this.again = true; if (asked) { await this.running; return this.sync({ asked }); } return; }
+    let free; this.running = new Promise(r => { free = r; });
+    try {
+      do { this.again = false; await this.once(asked, opening); } while (this.again && this.on);
+    } catch (e) {
+      if (!Vault.isOpen) return;
+      const text = { offline: 'Offline. Changes are saved here and will sync when you are back online.', signin: 'Dropbox needs you to sign in again. Disconnect, then connect.', busy: 'Dropbox is busy. The app will try again on your next change.',
+        full: 'Your Dropbox is full. Changes are saved on this device only.', scope: 'The Dropbox app is missing a permission. Turn on files.metadata.read, files.content.read and files.content.write, then disconnect and connect again.', conflict: 'Another device is saving at the same time. The app will try again on your next change.' }[e.kind];
+      this.say(text || 'Could not sync with Dropbox. ' + (e.message || ''));
+      if (!text) console.error(e);
+      if (asked || (opening && e.kind === 'signin')) toast(this.state);
+    } finally { this.running = null; free(); }
+  },
+
+  async once(asked, opening) {
+    this.say('Checking Dropbox…');
+    let pulled = false;
+    for (let n = 0; ; n++) {
+      const r = await this.download(DATA_PATH);
+      let rev = null, theirs = null, f = null;
+      if (r) {
+        rev = JSON.parse(r.headers.get('dropbox-api-result')).rev;
+        f = await Vault.readBackup(await r.blob());
+        if (!Vault.isOpen) return;
+        theirs = await Vault.openWithOwnKey(f);
+        if (theirs) { if (await Vault.absorb(f, theirs)) pulled = true; }
+        else {
+          if (!asked) { this.say('Paused. Choose Sync now and enter the backup password.'); if (opening) toast(this.state); return; }
+          if (!await mergeBackup(f)) { this.say('Not synced. The backup password is needed.'); return; }
+          theirs = await Vault.openWithOwnKey(f); pulled = true;
+        }
+      }
+      if (!Vault.isOpen) return;
+      if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } }
+      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.get(id); return !t || m.u > t.u; }) || (Vault.meta.backup.at || 0) > (f.backup.at || 0);
+      if (!newer) break;
+      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText()]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
+      catch (e) { if (e.kind !== 'conflict' || n >= 4) throw e; } // Someone saved in between: pull again and merge.
+    }
+    if (pulled) { render(); if (opening) toast('Updated from Dropbox'); }
+    await this.syncFiles();
+    if (!Vault.isOpen) return;
+    this.say(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+    if (asked) toast('Synced with Dropbox');
+  },
+
+  // Every piece of an upload is its own encrypted Dropbox file, so nothing is sent twice.
+  async syncFiles() {
+    const recs = [...Vault.items.values()].filter(r => r.t === 'file'); if (!recs.length) return;
+    const there = new Set(), nameOf = k => k.replace('/', '_');
+    let r = await this.call('api', 'files/list_folder', { path: '/files', limit: 2000 });
+    while (r) { const j = await r.json(); for (const e of j.entries) there.add(e.name); r = j.has_more ? await this.call('api', 'files/list_folder/continue', { cursor: j.cursor }) : null; }
+    const up = [];
+    for (const rec of recs) {
+      const keys = [...Array.from({ length: rec.chunks || 0 }, (_, i) => `${rec.id}/${i}`), ...(rec.thumb ? [`${rec.id}/t`] : [])];
+      if (rec.del) continue;
+      for (const k of keys) if (Files.keys.has(k) && !there.has(nameOf(k))) up.push(k);
+      if (rec.thumb && !Files.keys.has(`${rec.id}/t`) && there.has(`${rec.id}_t`)) await this.fetchPiece(`${rec.id}/t`);
+      if (!Vault.isOpen) return;
+    }
+    const gone = new Set(recs.filter(x => x.del).map(x => x.id));
+    for (const name of there) if (gone.has(name.split('_')[0])) { await this.call('api', 'files/delete_v2', { path: '/files/' + name }); if (!Vault.isOpen) return; }
+    for (const [n, k] of up.entries()) {
+      this.say(`Uploading files, ${n + 1} of ${up.length}…`);
+      const v = await DB.tx('readonly', s => s.get(k), 'files');
+      if (v) await this.upload('/files/' + nameOf(k), new Blob([v.d]), 'overwrite');
+      if (!Vault.isOpen) return;
+    }
+    if (UI.tab === 'vehicle' && !document.querySelector('dialog')) render();
+  },
+  async fetchPiece(k) {
+    const r = await this.download('/files/' + k.replace('/', '_')); if (!r) return false;
+    await Files.put(k, { at: Date.now(), d: await r.arrayBuffer() }); return true;
+  },
+  // Bring one file to this device when it is opened.
+  async fetchFile(rec, tick) {
+    if (!this.on) return false;
+    for (let i = 0; i < rec.chunks; i++) { if (Files.keys.has(`${rec.id}/${i}`)) continue; tick?.(i + 1, rec.chunks); UI.last = Date.now(); if (!await this.fetchPiece(`${rec.id}/${i}`)) return false; }
+    return true;
+  },
+
+  async connect() {
+    const verifier = b64url(rand(48)), challenge = b64url(await crypto.subtle.digest('SHA-256', te.encode(verifier)));
+    const url = key => 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: key, token_access_type: 'offline', code_challenge_method: 'S256', code_challenge: challenge });
+    openDialog(close => {
+      const key = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: DROPBOX_KEY }), code = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), err = h('p.error', { role: 'alert' }), go = h('button.primary', { type: 'submit' }, 'Connect');
+      const link = h('a.button', { target: '_blank', rel: 'noopener noreferrer' }, 'Open Dropbox');
+      const aim = () => { const k = key.value.trim(); if (/^[a-z0-9]{8,40}$/i.test(k)) link.href = url(k); else link.removeAttribute('href'); };
+      key.addEventListener('input', aim); aim();
+      return h('form.box.small', { onsubmit: async () => {
+        err.textContent = '';
+        if (!link.href) { err.textContent = 'Enter the app key first.'; return; }
+        if (!code.value.trim()) { err.textContent = 'Paste the code from Dropbox.'; return; }
+        go.disabled = true;
+        try {
+          const j = await this.tokenCall({ grant_type: 'authorization_code', code: code.value.trim(), client_id: key.value.trim(), code_verifier: verifier });
+          if (!j.refresh_token) throw new CloudError('signin');
+          this.access = j.access_token; this.until = Date.now() + (j.expires_in - 300) * 1000;
+          Vault.prefs.dropbox = { key: key.value.trim(), refresh: j.refresh_token }; Vault.touched = true;
+          await Vault.save(); close(); render();
+          await this.sync({ asked: true }); render();
+        } catch (e) { console.warn(e.message); err.textContent = e.kind === 'offline' ? 'Could not reach Dropbox. Check your connection.' : e.kind === 'signin' ? 'Dropbox did not accept that code. Codes work once, so open Dropbox again for a new one.' : 'Could not connect. Try again in a minute.'; }
+        go.disabled = false;
+      } }, h('h2', 'Connect Dropbox'), !DROPBOX_KEY && h('label.field', h('span', 'Dropbox app key'), key),
+        h('p', '1. Open Dropbox, choose Allow, and copy the code it shows.'), h('div', link), h('label.field', h('span', '2. Paste the code here'), code), err,
+        h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), go));
+    });
+  },
+  async disconnect() {
+    if (!await ask({ title: 'Disconnect Dropbox?', text: 'This device stops syncing. Your data stays here and in Dropbox.', yes: 'Disconnect' })) return;
+    this.call('api', 'auth/token/revoke', null).catch(() => {});
+    clearTimeout(this.timer); this.timer = null;
+    delete Vault.prefs.dropbox; Vault.touched = true; this.access = null; this.state = '';
+    await commit(Vault.save(), 'Dropbox disconnected'); render();
+  },
+  card() {
+    const b = (l, fn, c = '.plain') => h('button' + c, { type: 'button', onclick: fn }, l);
+    return h('div.linked', h('h3', 'Dropbox, automatic on every device'),
+      h('p', this.on ? 'Your latest data is pulled when the app opens, and changes are sent as you make them. Photos, videos and manuals sync too, and download when you open them.' : 'Connect once on each device. The app then pulls your latest data every time it opens and sends changes as you make them.'),
+      this.on && h('p.hint', { id: 'cloudstate', role: 'status' }, this.state),
+      h('div.row', this.on ? [b('Sync now', () => this.sync({ asked: true }), '.primary'), b('Disconnect', () => this.disconnect())] : b('Connect Dropbox', () => this.connect(), '.primary')));
+  }
+};
+addEventListener('online', () => Cloud.sync());

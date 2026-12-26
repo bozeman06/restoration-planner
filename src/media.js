@@ -90,10 +90,12 @@ function notice(title, lines) {
 async function pickMedia() { const f = await pickFiles({ accept: 'image/*,video/*', multiple: true }); if (f.length) await addFiles(f, ['image', 'video']); }
 
 const isHere = rec => Files.keys.has(`${rec.id}/0`);
-const awayText = 'This file is on another device. Open a backup that includes files to bring it here.';
+const awayText = 'This file is on another device and has not reached this one. Sync that device with Dropbox, or open a backup that includes files.';
+async function bringHere(rec, note) { return isHere(rec) && Array.from({ length: rec.chunks }, (_, i) => Files.keys.has(`${rec.id}/${i}`)).every(Boolean) || Cloud.fetchFile(rec, (n, all) => { note.textContent = all > 1 ? `Downloading from Dropbox, ${n} of ${all}…` : 'Downloading from Dropbox…'; }); }
+function fetchTrouble(e) { if (e.kind) return e.kind === 'offline' ? 'This file is in Dropbox. Connect to the internet to open it here.' : 'Dropbox could not send this file. Try again in a minute.'; console.error(e); return null; }
 async function saveCopy(rec) {
-  try { const f = new File([await Files.read(rec)], rec.name, { type: rec.mime }); if (isIOS && await share(f, rec.name)) return; download(f); toast(`Saved ${rec.name}. This copy is not encrypted.`); }
-  catch (e) { console.error(e); toast('Could not open that file.'); }
+  try { if (!await bringHere(rec, {})) { toast(awayText); return; } const f = new File([await Files.read(rec)], rec.name, { type: rec.mime }); if (isIOS && await share(f, rec.name)) return; download(f); toast(`Saved ${rec.name}. This copy is not encrypted.`); }
+  catch (e) { toast(fetchTrouble(e) || 'Could not open that file.'); }
 }
 function thumbImg(rec) {
   const box = h('span.thumb', icon(rec.kind === 'video' ? 'videos' : 'image'));
@@ -126,17 +128,18 @@ function openMedia(v, id) {
     bar.replaceChildren(...[list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(-1) }, 'Previous'), list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(1) }, 'Next'),
       h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && await commit(Vault.put({ ...rec, caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
       rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { const now = Vault.items.get(v.id); try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.put({ ...now, icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
-      isHere(rec) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
+      (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
       h('button.plain.dangertext', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
-    if (!isHere(rec)) { body.replaceChildren(h('p.hint', awayText)); return; }
-    body.replaceChildren(h('p.hint', { role: 'status' }, 'Opening…'));
+    const wait = h('p.hint', { role: 'status' }, 'Opening…');
+    body.replaceChildren(wait);
     try {
+      if (!await bringHere(rec, wait)) { if (mine === turn) body.replaceChildren(h('p.hint', awayText)); return; }
       const blob = await Files.read(rec);
       if (mine !== turn || !Vault.isOpen) return;
       url = Urls.make(blob);
       const fail = () => body.replaceChildren(h('p.hint', 'This browser cannot play this video format. Save a copy to watch it in another app.'));
       body.replaceChildren(rec.kind === 'video' ? h('video', { src: url, controls: true, playsinline: true, onerror: fail, ontimeupdate: () => { UI.last = Date.now(); } }) : h('img', { src: url, alt: rec.caption || rec.name }));
-    } catch (e) { console.error(e); if (mine === turn) body.replaceChildren(h('p.error', 'This file could not be opened. It may be damaged.')); }
+    } catch (e) { if (mine === turn) body.replaceChildren(h('p.error', fetchTrouble(e) || 'This file could not be opened. It may be damaged.')); }
   };
   show();
 }
@@ -218,8 +221,7 @@ async function openManual(rec) {
   const zoomBy = k => { const z = Math.min(4, Math.max(0.5, zoom * k)); if (!doc || z === zoom) return; const at = pages.scrollTop / (pages.scrollHeight || 1); zoom = z; layout().then(() => { pages.scrollTop = at * pages.scrollHeight; }); };
   openDialog(c => h('div.box.viewer', h('header', h('h2', rec.caption || rec.name), h('button.plain', { type: 'button', onclick: () => leave(c) }, 'Close')), pages,
     h('div.vactions', where, h('button.plain', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoomBy(0.8) }, '−'), h('button.plain', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
-      isHere(rec) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'))), { onCancel: leave });
-  if (!isHere(rec)) { pages.replaceChildren(h('p.hint', awayText)); return; }
+      (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'))), { onCancel: leave });
   const layout = async () => {
     seen?.disconnect();
     const first = (await doc.getPage(1)).getViewport({ scale: 1 }), fit = Math.min(pages.clientWidth - 24, 900) * zoom;
@@ -248,6 +250,7 @@ async function openManual(rec) {
     pages.onscroll = count; count();
   };
   try {
+    if (!await bringHere(rec, pages.firstChild)) { if (!gone) pages.replaceChildren(h('p.hint', awayText)); return; }
     const [lib, blob] = await Promise.all([loadPdf(), Files.read(rec)]);
     if (gone || !Vault.isOpen) return;
     doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, enableXfa: false, stopAtErrors: false }).promise;
@@ -255,12 +258,12 @@ async function openManual(rec) {
     await layout();
   } catch (e) {
     if (gone) return;
-    console.error(e);
-    pages.replaceChildren(h('p.hint', e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.'));
+    const trouble = fetchTrouble(e);
+    pages.replaceChildren(h('p.hint', trouble || (e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.')));
   }
 }
 const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && ' · On another device'), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();

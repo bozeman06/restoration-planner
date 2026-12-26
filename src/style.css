@@ -131,3 +131,4 @@ dialog:has(>.viewer){width:100vw;height:100dvh;margin:0!important;max-width:none
 .moremenu>button:not(.plain){display:flex;align-items:center;gap:.8rem;border-color:var(--line);text-align:left}.moremenu [aria-current]{background:var(--soft);color:var(--accent)}.icon path[d^="M5 12h.01"]{stroke-width:3.4}
 @media(max-width:719px){nav .sec{display:none}nav button{font-size:.76rem}.shops .contact{gap:.2rem 1rem}}@media(max-width:340px){nav button{font-size:.7rem}}
 @media(min-width:720px){.morebtn{display:none}.filters.two{grid-template-columns:1fr auto}}
+.linked h3{margin:0}.linked a.button{display:inline-block}a.button{background:var(--accent);color:var(--on);padding:.6rem 1rem;border-radius:6px;font-weight:600;text-decoration:none;display:inline-block}a.button:not([href]){opacity:.55}

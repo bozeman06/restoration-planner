@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-RIX+FqHyeHQjY1yIW5dVGPp71Pe/O5IaEwkpBBnXTb8=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-EymZh3QAsiuMVxOqMlSCQkBTVnyt8r3jqhrBZTuEPiY=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -138,6 +138,7 @@ dialog:has(>.viewer){width:100vw;height:100dvh;margin:0!important;max-width:none
 .moremenu>button:not(.plain){display:flex;align-items:center;gap:.8rem;border-color:var(--line);text-align:left}.moremenu [aria-current]{background:var(--soft);color:var(--accent)}.icon path[d^="M5 12h.01"]{stroke-width:3.4}
 @media(max-width:719px){nav .sec{display:none}nav button{font-size:.76rem}.shops .contact{gap:.2rem 1rem}}@media(max-width:340px){nav button{font-size:.7rem}}
 @media(min-width:720px){.morebtn{display:none}.filters.two{grid-template-columns:1fr auto}}
+.linked h3{margin:0}.linked a.button{display:inline-block}a.button{background:var(--accent);color:var(--on);padding:.6rem 1rem;border-radius:6px;font-weight:600;text-decoration:none;display:inline-block}a.button:not([href]){opacity:.55}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -780,12 +781,16 @@ const Vault = {
       if (!this.dek) return;
       const now = await DB.get('vault');
       if (now && now.rev !== this.rev && this.rev) {
-        mergeItems(this.items, cleanItems((await Crypt.open(this.dek, now.data)).items));
+        const theirs = await Crypt.open(this.dek, now.data);
+        mergeItems(this.items, cleanItems(theirs.items));
+        // Another window may have connected or disconnected Dropbox.
+        if (!this.touched) { if (theirs.prefs?.dropbox) this.prefs.dropbox = theirs.prefs.dropbox; else delete this.prefs.dropbox; }
         if (now.rev > this.rev) this.rev = now.rev;
       }
       const data = await Crypt.seal(this.dek, { items: [...this.items.values()], prefs: this.prefs });
       this.rev++;
       await DB.put('vault', { ...this.meta, rev: this.rev, data });
+      this.touched = false;
     });
     this.queue = run.catch(() => {});
     return run;
@@ -814,7 +819,14 @@ const Vault = {
   list(t, vehicleId) { return [...this.items.values()].filter(r => r.t === t && !r.del && (!vehicleId || r.vehicleId === vehicleId)); },
 
   // ---- Backup files (always encrypted) ----
-  async setBackupPassword(pw) { this.meta.backup = (await Crypt.lockWith(this.dek, pw)).meta; await this.save(); },
+  async setBackupPassword(pw) { this.meta.backup = { ...(await Crypt.lockWith(this.dek, pw)).meta, at: Date.now() }; await this.save(); },
+  // Take in a copy made with our own key. The most recently chosen backup password wins.
+  async absorb(f, theirs) {
+    const changed = mergeItems(this.items, theirs), later = !this.meta.backup || (f.backup.at || 0) > (this.meta.backup.at || 0);
+    if (later) this.meta.backup = f.backup;
+    if (changed || later) await this.save();
+    return changed;
+  },
 
   async backupText() {
     return JSON.stringify({ app: 'restoration-planner', v: 1, savedAt: new Date().toISOString(), backup: this.meta.backup,
@@ -1495,11 +1507,12 @@ const PAGES = {
         h('div.row', mode === 'none' ? btn('Set a PIN or password', changeLock, '.primary') : [btn('Lock now', lockNow, '.primary'), btn(`Change ${mode === 'pin' ? 'PIN' : 'password'}`, changeLock), btn('Turn off', turnOffLock)]),
         mode !== 'none' && h('label.field.inline', h('span', 'Lock when unused for'), h('select', { onchange: e => { Vault.prefs.autoLock = Number(e.target.value); commit(Vault.save()); } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [0, 'Never']].map(([n, l]) => h('option', { value: n, selected: n === Vault.prefs.autoLock }, l))))),
       h('section.card', h('h2', 'Cloud backup'), h('p', 'Keep an encrypted copy in iCloud Drive, Google Drive, OneDrive, Dropbox or any other storage, and open it on your other devices. The cloud company cannot read it.'),
+        Cloud.card(),
         window.showSaveFilePicker && (UI.linked ? h('div.linked', h('p', h('strong', UI.linked.name), h('br'), UI.linkState), h('div.row', btn('Sync now', () => syncLinked(true), '.primary'), btn('Unlink', unlink)))
-          : h('div', h('p.hint', 'Automatic: pick a file inside the cloud folder on this device, and every change is copied to it.'), h('div.row', btn('Create a synced file', () => linkFile(true), '.primary'), btn('Use an existing one', () => linkFile(false))))),
+          : h('div', h('p.hint', 'Synced file on this computer: pick a file inside the cloud folder on this device, and every change is copied to it.'), h('div.row', btn('Create a synced file', () => linkFile(true)), btn('Use an existing one', () => linkFile(false))))),
         window.showSaveFilePicker && h('p.hint', 'The synced file holds your details but not photos, videos or manuals. Save a backup can include those.'),
         h('p.hint', 'Manual: save a copy whenever you like. Opening one merges it with what is here; the newest edit of each item wins.'),
-        h('div.row', btn('Save a backup', saveBackup, window.showSaveFilePicker ? '.plain' : '.primary'), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
+        h('div.row', btn('Save a backup', saveBackup), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger')))];
@@ -1587,9 +1600,7 @@ function backupPasswordPrompt(f) {
 async function mergeBackup(f) {
   const same = await Vault.openWithOwnKey(f);
   if (same) {
-    const changed = mergeItems(Vault.items, same);
-    if (!Vault.meta.backup) Vault.meta.backup = f.backup;
-    if (changed) await Vault.save();
+    await Vault.absorb(f, same);
     return true;
   }
   const got = await backupPasswordPrompt(f);
@@ -1628,7 +1639,7 @@ async function linkFile(create) {
 async function unlink() { UI.linked = null; UI.linkState = ''; await DB.del('handle'); render(); toast('Unlinked. The file itself is still in your cloud folder.'); }
 
 let linkTimer, syncing = null;
-function linkedSoon() { if (!UI.linked) return; clearTimeout(linkTimer); linkTimer = setTimeout(() => syncLinked(false), 1200); }
+function linkedSoon() { Cloud.soon(); if (!UI.linked) return; clearTimeout(linkTimer); linkTimer = setTimeout(() => syncLinked(false), 1200); }
 async function syncLinked(asked, overwrite) {
   while (syncing) await syncing;
   let free; syncing = new Promise(r => { free = r; });
@@ -1637,7 +1648,9 @@ async function syncLinked(asked, overwrite) {
   try {
     if (!handle || !Vault.isOpen) return;
     let perm = await handle.queryPermission({ mode: 'readwrite' });
-    if (perm !== 'granted' && asked) perm = await handle.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && (asked || (!UI.linkAsked && navigator.userActivation?.isActive))) { UI.linkAsked = true; perm = await handle.requestPermission({ mode: 'readwrite' }); }
+    // Browsers only show their permission prompt after a tap, so wait for the first one.
+    if (perm !== 'granted' && !UI.linkAsked) addEventListener('pointerup', () => { if (Vault.isOpen && UI.linked) syncLinked(false); }, { once: true });
     if (perm !== 'granted') { state('Paused. Choose Sync now to let the app use this file again.'); return; }
     // A file that is not ours is never overwritten unless the person just created it in the save picker.
     const f = overwrite ? null : await syncText(handle);
@@ -1646,7 +1659,7 @@ async function syncLinked(asked, overwrite) {
       else {
         const theirs = await Vault.openWithOwnKey(f);
         if (!theirs) { state('Paused. Choose Sync now and enter the backup password.'); return; }
-        if (mergeItems(Vault.items, theirs)) { await Vault.save(); render(); }
+        if (await Vault.absorb(f, theirs)) render();
       }
     }
     if (!Vault.isOpen) return;
@@ -1700,7 +1713,7 @@ async function lockNow() {
     await Vault.queue;
     if (snap) UI.draft = await Crypt.seal(Vault.dek, snap);
   } finally {
-    clearTimeout(linkTimer);
+    clearTimeout(linkTimer); clearTimeout(Cloud.timer); Cloud.timer = Cloud.access = null; Cloud.state = '';
     UI.form = null; Vault.lock(); Urls.clear();
     document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); });
     $('#toast').className = ''; $('#toast').replaceChildren();
@@ -1745,6 +1758,7 @@ async function entered() {
   else render();
   UI.linked = window.showSaveFilePicker ? await DB.get('handle') || null : null;
   if (UI.linked) syncLinked(false);
+  Cloud.sync({ opening: true });
   navigator.storage?.persist?.().catch(() => {});
   Files.tidy().catch(console.error);
 }
@@ -1782,7 +1796,7 @@ function welcome(restored, source) {
       const [file] = await pickFiles(); if (!file) return;
       try { const f = await Vault.readBackup(file), got = await backupPasswordPrompt(f); if (got) welcome({ dek: got.dek, items: got.items, backup: f.backup }, f); }
       catch (e) { toast(e.message); }
-    } }, 'Restore from a backup')));
+    } }, 'Restore from a backup'), h('br'), 'Using Dropbox? Continue, then connect it in Settings.'));
 }
 
 // ---- Auto-lock and other windows ----
@@ -1790,15 +1804,17 @@ for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () =
 function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) Cloud.flush();
   if (document.hidden || !Vault.isOpen) return;
   if (expired()) return lockNow();
   const rec = await Vault.stored();
   if (!rec) { Vault.lock(); return location.reload(); }
   if (rec.rev !== Vault.rev) {
-    try { const d = await Crypt.open(Vault.dek, rec.data); mergeItems(Vault.items, cleanItems(d.items)); Object.assign(Vault, { rev: rec.rev, meta: { v: 1, lock: rec.lock, backup: rec.backup } }); render(); }
+    try { const d = await Crypt.open(Vault.dek, rec.data); mergeItems(Vault.items, cleanItems(d.items)); Object.assign(Vault, { rev: rec.rev, prefs: d.prefs || {}, meta: { v: 1, lock: rec.lock, backup: rec.backup } }); render(); }
     catch { Vault.lock(); location.reload(); return; }
   }
   if (UI.linked) syncLinked(false);
+  Cloud.sync();
 });
 
 // Photos, videos, PDF manuals and vehicle icons.
@@ -1893,10 +1909,12 @@ function notice(title, lines) {
 async function pickMedia() { const f = await pickFiles({ accept: 'image/*,video/*', multiple: true }); if (f.length) await addFiles(f, ['image', 'video']); }
 
 const isHere = rec => Files.keys.has(`${rec.id}/0`);
-const awayText = 'This file is on another device. Open a backup that includes files to bring it here.';
+const awayText = 'This file is on another device and has not reached this one. Sync that device with Dropbox, or open a backup that includes files.';
+async function bringHere(rec, note) { return isHere(rec) && Array.from({ length: rec.chunks }, (_, i) => Files.keys.has(`${rec.id}/${i}`)).every(Boolean) || Cloud.fetchFile(rec, (n, all) => { note.textContent = all > 1 ? `Downloading from Dropbox, ${n} of ${all}…` : 'Downloading from Dropbox…'; }); }
+function fetchTrouble(e) { if (e.kind) return e.kind === 'offline' ? 'This file is in Dropbox. Connect to the internet to open it here.' : 'Dropbox could not send this file. Try again in a minute.'; console.error(e); return null; }
 async function saveCopy(rec) {
-  try { const f = new File([await Files.read(rec)], rec.name, { type: rec.mime }); if (isIOS && await share(f, rec.name)) return; download(f); toast(`Saved ${rec.name}. This copy is not encrypted.`); }
-  catch (e) { console.error(e); toast('Could not open that file.'); }
+  try { if (!await bringHere(rec, {})) { toast(awayText); return; } const f = new File([await Files.read(rec)], rec.name, { type: rec.mime }); if (isIOS && await share(f, rec.name)) return; download(f); toast(`Saved ${rec.name}. This copy is not encrypted.`); }
+  catch (e) { toast(fetchTrouble(e) || 'Could not open that file.'); }
 }
 function thumbImg(rec) {
   const box = h('span.thumb', icon(rec.kind === 'video' ? 'videos' : 'image'));
@@ -1929,17 +1947,18 @@ function openMedia(v, id) {
     bar.replaceChildren(...[list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(-1) }, 'Previous'), list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(1) }, 'Next'),
       h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && await commit(Vault.put({ ...rec, caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
       rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { const now = Vault.items.get(v.id); try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.put({ ...now, icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
-      isHere(rec) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
+      (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
       h('button.plain.dangertext', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
-    if (!isHere(rec)) { body.replaceChildren(h('p.hint', awayText)); return; }
-    body.replaceChildren(h('p.hint', { role: 'status' }, 'Opening…'));
+    const wait = h('p.hint', { role: 'status' }, 'Opening…');
+    body.replaceChildren(wait);
     try {
+      if (!await bringHere(rec, wait)) { if (mine === turn) body.replaceChildren(h('p.hint', awayText)); return; }
       const blob = await Files.read(rec);
       if (mine !== turn || !Vault.isOpen) return;
       url = Urls.make(blob);
       const fail = () => body.replaceChildren(h('p.hint', 'This browser cannot play this video format. Save a copy to watch it in another app.'));
       body.replaceChildren(rec.kind === 'video' ? h('video', { src: url, controls: true, playsinline: true, onerror: fail, ontimeupdate: () => { UI.last = Date.now(); } }) : h('img', { src: url, alt: rec.caption || rec.name }));
-    } catch (e) { console.error(e); if (mine === turn) body.replaceChildren(h('p.error', 'This file could not be opened. It may be damaged.')); }
+    } catch (e) { if (mine === turn) body.replaceChildren(h('p.error', fetchTrouble(e) || 'This file could not be opened. It may be damaged.')); }
   };
   show();
 }
@@ -2021,8 +2040,7 @@ async function openManual(rec) {
   const zoomBy = k => { const z = Math.min(4, Math.max(0.5, zoom * k)); if (!doc || z === zoom) return; const at = pages.scrollTop / (pages.scrollHeight || 1); zoom = z; layout().then(() => { pages.scrollTop = at * pages.scrollHeight; }); };
   openDialog(c => h('div.box.viewer', h('header', h('h2', rec.caption || rec.name), h('button.plain', { type: 'button', onclick: () => leave(c) }, 'Close')), pages,
     h('div.vactions', where, h('button.plain', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoomBy(0.8) }, '−'), h('button.plain', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoomBy(1.25) }, '+'),
-      isHere(rec) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'))), { onCancel: leave });
-  if (!isHere(rec)) { pages.replaceChildren(h('p.hint', awayText)); return; }
+      (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'))), { onCancel: leave });
   const layout = async () => {
     seen?.disconnect();
     const first = (await doc.getPage(1)).getViewport({ scale: 1 }), fit = Math.min(pages.clientWidth - 24, 900) * zoom;
@@ -2051,6 +2069,7 @@ async function openManual(rec) {
     pages.onscroll = count; count();
   };
   try {
+    if (!await bringHere(rec, pages.firstChild)) { if (!gone) pages.replaceChildren(h('p.hint', awayText)); return; }
     const [lib, blob] = await Promise.all([loadPdf(), Files.read(rec)]);
     if (gone || !Vault.isOpen) return;
     doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false, enableXfa: false, stopAtErrors: false }).promise;
@@ -2058,12 +2077,12 @@ async function openManual(rec) {
     await layout();
   } catch (e) {
     if (gone) return;
-    console.error(e);
-    pages.replaceChildren(h('p.hint', e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.'));
+    const trouble = fetchTrouble(e);
+    pages.replaceChildren(h('p.hint', trouble || (e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.')));
   }
 }
 const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && ' · On another device'), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();
@@ -2167,6 +2186,189 @@ PAGES.shops = () => {
     (services.length > 1 || all.length > 5) && h('div.filters.two', h('input', { type: 'search', placeholder: 'Search contacts', 'aria-label': 'Search contacts', value: UI.ssearch, oninput: e => { UI.ssearch = e.target.value; draw(); } }),
       h('select', { 'aria-label': 'Filter by service', onchange: e => { UI.service = e.target.value; draw(); } }, h('option', { value: '' }, 'All services'), services.map(s => h('option', { value: s, selected: s === UI.service }, s)))), box];
 };
+
+// Automatic Dropbox sync. Only encrypted data is ever sent; Dropbox never receives a key or password.
+'use strict';
+// Identifies this app to Dropbox. It is public by design; there is no secret. Empty means Settings asks for one.
+const DROPBOX_KEY = '';
+const DATA_PATH = '/planner-data.txt';
+const b64url = buf => b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+class CloudError extends Error { constructor(kind, msg) { super(msg || kind); this.kind = kind; } }
+
+const Cloud = {
+  state: '', access: null, until: 0, running: null, again: false, timer: null,
+  get on() { return !!(Vault.isOpen && Vault.prefs.dropbox); },
+
+  say(s) { this.state = s; const e = $('#cloudstate'); if (e) e.textContent = s; },
+
+  async tokenCall(params) {
+    let r;
+    try { r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams(params) }); }
+    catch { throw new CloudError('offline'); }
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    if (r.status === 400 || r.status === 401) throw new CloudError('signin', j.error_description || j.error);
+    throw new CloudError('busy');
+  },
+  async token(fresh) {
+    if (!fresh && this.access && Date.now() < this.until) return this.access;
+    const d = Vault.prefs.dropbox; if (!d) throw new CloudError('signin');
+    const j = await this.tokenCall({ grant_type: 'refresh_token', refresh_token: d.refresh, client_id: d.key });
+    this.access = j.access_token; this.until = Date.now() + (j.expires_in - 300) * 1000;
+    return this.access;
+  },
+  // Returns the response, or null when Dropbox says the path does not exist.
+  async call(host, path, arg, body) {
+    for (let n = 0; ; n++) {
+      const headers = { Authorization: 'Bearer ' + await this.token(n > 0) };
+      let send = body, r;
+      if (host === 'api') { headers['Content-Type'] = 'application/json'; send = JSON.stringify(arg); }
+      else { headers['Dropbox-API-Arg'] = JSON.stringify(arg).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); if (body) headers['Content-Type'] = 'application/octet-stream'; }
+      try { r = await fetch(`https://${host}.dropboxapi.com/2/${path}`, { method: 'POST', headers, body: send, cache: 'no-store' }); } catch { throw new CloudError('offline'); }
+      if (r.ok) return r;
+      if (r.status === 401 && n === 0) continue;
+      const why = await r.text().catch(() => '');
+      if (r.status === 409 && why.includes('not_found')) return null;
+      if (r.status === 409 && why.includes('conflict')) throw new CloudError('conflict');
+      if (why.includes('insufficient_space')) throw new CloudError('full');
+      if (why.includes('missing_scope')) throw new CloudError('scope');
+      throw new CloudError(r.status === 401 ? 'signin' : r.status === 429 || r.status >= 500 ? 'busy' : 'other', `${r.status} ${why.slice(0, 200)}`);
+    }
+  },
+  download: (path) => Cloud.call('content', 'files/download', { path }),
+  upload: (path, body, mode) => Cloud.call('content', 'files/upload', { path, mode, autorename: false, mute: true }, body),
+
+  soon() { if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.sync(); }, 2500); },
+  flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.sync(); } },
+
+  // One sync at a time; a request made during a sync runs another one straight after.
+  async sync({ asked, opening } = {}) {
+    if (!this.on) return;
+    if (this.running) { this.again = true; if (asked) { await this.running; return this.sync({ asked }); } return; }
+    let free; this.running = new Promise(r => { free = r; });
+    try {
+      do { this.again = false; await this.once(asked, opening); } while (this.again && this.on);
+    } catch (e) {
+      if (!Vault.isOpen) return;
+      const text = { offline: 'Offline. Changes are saved here and will sync when you are back online.', signin: 'Dropbox needs you to sign in again. Disconnect, then connect.', busy: 'Dropbox is busy. The app will try again on your next change.',
+        full: 'Your Dropbox is full. Changes are saved on this device only.', scope: 'The Dropbox app is missing a permission. Turn on files.metadata.read, files.content.read and files.content.write, then disconnect and connect again.', conflict: 'Another device is saving at the same time. The app will try again on your next change.' }[e.kind];
+      this.say(text || 'Could not sync with Dropbox. ' + (e.message || ''));
+      if (!text) console.error(e);
+      if (asked || (opening && e.kind === 'signin')) toast(this.state);
+    } finally { this.running = null; free(); }
+  },
+
+  async once(asked, opening) {
+    this.say('Checking Dropbox…');
+    let pulled = false;
+    for (let n = 0; ; n++) {
+      const r = await this.download(DATA_PATH);
+      let rev = null, theirs = null, f = null;
+      if (r) {
+        rev = JSON.parse(r.headers.get('dropbox-api-result')).rev;
+        f = await Vault.readBackup(await r.blob());
+        if (!Vault.isOpen) return;
+        theirs = await Vault.openWithOwnKey(f);
+        if (theirs) { if (await Vault.absorb(f, theirs)) pulled = true; }
+        else {
+          if (!asked) { this.say('Paused. Choose Sync now and enter the backup password.'); if (opening) toast(this.state); return; }
+          if (!await mergeBackup(f)) { this.say('Not synced. The backup password is needed.'); return; }
+          theirs = await Vault.openWithOwnKey(f); pulled = true;
+        }
+      }
+      if (!Vault.isOpen) return;
+      if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } }
+      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.get(id); return !t || m.u > t.u; }) || (Vault.meta.backup.at || 0) > (f.backup.at || 0);
+      if (!newer) break;
+      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText()]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
+      catch (e) { if (e.kind !== 'conflict' || n >= 4) throw e; } // Someone saved in between: pull again and merge.
+    }
+    if (pulled) { render(); if (opening) toast('Updated from Dropbox'); }
+    await this.syncFiles();
+    if (!Vault.isOpen) return;
+    this.say(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+    if (asked) toast('Synced with Dropbox');
+  },
+
+  // Every piece of an upload is its own encrypted Dropbox file, so nothing is sent twice.
+  async syncFiles() {
+    const recs = [...Vault.items.values()].filter(r => r.t === 'file'); if (!recs.length) return;
+    const there = new Set(), nameOf = k => k.replace('/', '_');
+    let r = await this.call('api', 'files/list_folder', { path: '/files', limit: 2000 });
+    while (r) { const j = await r.json(); for (const e of j.entries) there.add(e.name); r = j.has_more ? await this.call('api', 'files/list_folder/continue', { cursor: j.cursor }) : null; }
+    const up = [];
+    for (const rec of recs) {
+      const keys = [...Array.from({ length: rec.chunks || 0 }, (_, i) => `${rec.id}/${i}`), ...(rec.thumb ? [`${rec.id}/t`] : [])];
+      if (rec.del) continue;
+      for (const k of keys) if (Files.keys.has(k) && !there.has(nameOf(k))) up.push(k);
+      if (rec.thumb && !Files.keys.has(`${rec.id}/t`) && there.has(`${rec.id}_t`)) await this.fetchPiece(`${rec.id}/t`);
+      if (!Vault.isOpen) return;
+    }
+    const gone = new Set(recs.filter(x => x.del).map(x => x.id));
+    for (const name of there) if (gone.has(name.split('_')[0])) { await this.call('api', 'files/delete_v2', { path: '/files/' + name }); if (!Vault.isOpen) return; }
+    for (const [n, k] of up.entries()) {
+      this.say(`Uploading files, ${n + 1} of ${up.length}…`);
+      const v = await DB.tx('readonly', s => s.get(k), 'files');
+      if (v) await this.upload('/files/' + nameOf(k), new Blob([v.d]), 'overwrite');
+      if (!Vault.isOpen) return;
+    }
+    if (UI.tab === 'vehicle' && !document.querySelector('dialog')) render();
+  },
+  async fetchPiece(k) {
+    const r = await this.download('/files/' + k.replace('/', '_')); if (!r) return false;
+    await Files.put(k, { at: Date.now(), d: await r.arrayBuffer() }); return true;
+  },
+  // Bring one file to this device when it is opened.
+  async fetchFile(rec, tick) {
+    if (!this.on) return false;
+    for (let i = 0; i < rec.chunks; i++) { if (Files.keys.has(`${rec.id}/${i}`)) continue; tick?.(i + 1, rec.chunks); UI.last = Date.now(); if (!await this.fetchPiece(`${rec.id}/${i}`)) return false; }
+    return true;
+  },
+
+  async connect() {
+    const verifier = b64url(rand(48)), challenge = b64url(await crypto.subtle.digest('SHA-256', te.encode(verifier)));
+    const url = key => 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: key, token_access_type: 'offline', code_challenge_method: 'S256', code_challenge: challenge });
+    openDialog(close => {
+      const key = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: DROPBOX_KEY }), code = h('input', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false' }), err = h('p.error', { role: 'alert' }), go = h('button.primary', { type: 'submit' }, 'Connect');
+      const link = h('a.button', { target: '_blank', rel: 'noopener noreferrer' }, 'Open Dropbox');
+      const aim = () => { const k = key.value.trim(); if (/^[a-z0-9]{8,40}$/i.test(k)) link.href = url(k); else link.removeAttribute('href'); };
+      key.addEventListener('input', aim); aim();
+      return h('form.box.small', { onsubmit: async () => {
+        err.textContent = '';
+        if (!link.href) { err.textContent = 'Enter the app key first.'; return; }
+        if (!code.value.trim()) { err.textContent = 'Paste the code from Dropbox.'; return; }
+        go.disabled = true;
+        try {
+          const j = await this.tokenCall({ grant_type: 'authorization_code', code: code.value.trim(), client_id: key.value.trim(), code_verifier: verifier });
+          if (!j.refresh_token) throw new CloudError('signin');
+          this.access = j.access_token; this.until = Date.now() + (j.expires_in - 300) * 1000;
+          Vault.prefs.dropbox = { key: key.value.trim(), refresh: j.refresh_token }; Vault.touched = true;
+          await Vault.save(); close(); render();
+          await this.sync({ asked: true }); render();
+        } catch (e) { console.warn(e.message); err.textContent = e.kind === 'offline' ? 'Could not reach Dropbox. Check your connection.' : e.kind === 'signin' ? 'Dropbox did not accept that code. Codes work once, so open Dropbox again for a new one.' : 'Could not connect. Try again in a minute.'; }
+        go.disabled = false;
+      } }, h('h2', 'Connect Dropbox'), !DROPBOX_KEY && h('label.field', h('span', 'Dropbox app key'), key),
+        h('p', '1. Open Dropbox, choose Allow, and copy the code it shows.'), h('div', link), h('label.field', h('span', '2. Paste the code here'), code), err,
+        h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), go));
+    });
+  },
+  async disconnect() {
+    if (!await ask({ title: 'Disconnect Dropbox?', text: 'This device stops syncing. Your data stays here and in Dropbox.', yes: 'Disconnect' })) return;
+    this.call('api', 'auth/token/revoke', null).catch(() => {});
+    clearTimeout(this.timer); this.timer = null;
+    delete Vault.prefs.dropbox; Vault.touched = true; this.access = null; this.state = '';
+    await commit(Vault.save(), 'Dropbox disconnected'); render();
+  },
+  card() {
+    const b = (l, fn, c = '.plain') => h('button' + c, { type: 'button', onclick: fn }, l);
+    return h('div.linked', h('h3', 'Dropbox, automatic on every device'),
+      h('p', this.on ? 'Your latest data is pulled when the app opens, and changes are sent as you make them. Photos, videos and manuals sync too, and download when you open them.' : 'Connect once on each device. The app then pulls your latest data every time it opens and sends changes as you make them.'),
+      this.on && h('p.hint', { id: 'cloudstate', role: 'status' }, this.state),
+      h('div.row', this.on ? [b('Sync now', () => this.sync({ asked: true }), '.primary'), b('Disconnect', () => this.disconnect())] : b('Connect Dropbox', () => this.connect(), '.primary')));
+  }
+};
+addEventListener('online', () => Cloud.sync());
 
 // Runs last, once every screen is defined.
 'use strict';

@@ -214,12 +214,16 @@ const Vault = {
       if (!this.dek) return;
       const now = await DB.get('vault');
       if (now && now.rev !== this.rev && this.rev) {
-        mergeItems(this.items, cleanItems((await Crypt.open(this.dek, now.data)).items));
+        const theirs = await Crypt.open(this.dek, now.data);
+        mergeItems(this.items, cleanItems(theirs.items));
+        // Another window may have connected or disconnected Dropbox.
+        if (!this.touched) { if (theirs.prefs?.dropbox) this.prefs.dropbox = theirs.prefs.dropbox; else delete this.prefs.dropbox; }
         if (now.rev > this.rev) this.rev = now.rev;
       }
       const data = await Crypt.seal(this.dek, { items: [...this.items.values()], prefs: this.prefs });
       this.rev++;
       await DB.put('vault', { ...this.meta, rev: this.rev, data });
+      this.touched = false;
     });
     this.queue = run.catch(() => {});
     return run;
@@ -248,7 +252,14 @@ const Vault = {
   list(t, vehicleId) { return [...this.items.values()].filter(r => r.t === t && !r.del && (!vehicleId || r.vehicleId === vehicleId)); },
 
   // ---- Backup files (always encrypted) ----
-  async setBackupPassword(pw) { this.meta.backup = (await Crypt.lockWith(this.dek, pw)).meta; await this.save(); },
+  async setBackupPassword(pw) { this.meta.backup = { ...(await Crypt.lockWith(this.dek, pw)).meta, at: Date.now() }; await this.save(); },
+  // Take in a copy made with our own key. The most recently chosen backup password wins.
+  async absorb(f, theirs) {
+    const changed = mergeItems(this.items, theirs), later = !this.meta.backup || (f.backup.at || 0) > (this.meta.backup.at || 0);
+    if (later) this.meta.backup = f.backup;
+    if (changed || later) await this.save();
+    return changed;
+  },
 
   async backupText() {
     return JSON.stringify({ app: 'restoration-planner', v: 1, savedAt: new Date().toISOString(), backup: this.meta.backup,

@@ -408,11 +408,12 @@ const PAGES = {
         h('div.row', mode === 'none' ? btn('Set a PIN or password', changeLock, '.primary') : [btn('Lock now', lockNow, '.primary'), btn(`Change ${mode === 'pin' ? 'PIN' : 'password'}`, changeLock), btn('Turn off', turnOffLock)]),
         mode !== 'none' && h('label.field.inline', h('span', 'Lock when unused for'), h('select', { onchange: e => { Vault.prefs.autoLock = Number(e.target.value); commit(Vault.save()); } }, [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [0, 'Never']].map(([n, l]) => h('option', { value: n, selected: n === Vault.prefs.autoLock }, l))))),
       h('section.card', h('h2', 'Cloud backup'), h('p', 'Keep an encrypted copy in iCloud Drive, Google Drive, OneDrive, Dropbox or any other storage, and open it on your other devices. The cloud company cannot read it.'),
+        Cloud.card(),
         window.showSaveFilePicker && (UI.linked ? h('div.linked', h('p', h('strong', UI.linked.name), h('br'), UI.linkState), h('div.row', btn('Sync now', () => syncLinked(true), '.primary'), btn('Unlink', unlink)))
-          : h('div', h('p.hint', 'Automatic: pick a file inside the cloud folder on this device, and every change is copied to it.'), h('div.row', btn('Create a synced file', () => linkFile(true), '.primary'), btn('Use an existing one', () => linkFile(false))))),
+          : h('div', h('p.hint', 'Synced file on this computer: pick a file inside the cloud folder on this device, and every change is copied to it.'), h('div.row', btn('Create a synced file', () => linkFile(true)), btn('Use an existing one', () => linkFile(false))))),
         window.showSaveFilePicker && h('p.hint', 'The synced file holds your details but not photos, videos or manuals. Save a backup can include those.'),
         h('p.hint', 'Manual: save a copy whenever you like. Opening one merges it with what is here; the newest edit of each item wins.'),
-        h('div.row', btn('Save a backup', saveBackup, window.showSaveFilePicker ? '.plain' : '.primary'), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
+        h('div.row', btn('Save a backup', saveBackup), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger')))];
@@ -500,9 +501,7 @@ function backupPasswordPrompt(f) {
 async function mergeBackup(f) {
   const same = await Vault.openWithOwnKey(f);
   if (same) {
-    const changed = mergeItems(Vault.items, same);
-    if (!Vault.meta.backup) Vault.meta.backup = f.backup;
-    if (changed) await Vault.save();
+    await Vault.absorb(f, same);
     return true;
   }
   const got = await backupPasswordPrompt(f);
@@ -541,7 +540,7 @@ async function linkFile(create) {
 async function unlink() { UI.linked = null; UI.linkState = ''; await DB.del('handle'); render(); toast('Unlinked. The file itself is still in your cloud folder.'); }
 
 let linkTimer, syncing = null;
-function linkedSoon() { if (!UI.linked) return; clearTimeout(linkTimer); linkTimer = setTimeout(() => syncLinked(false), 1200); }
+function linkedSoon() { Cloud.soon(); if (!UI.linked) return; clearTimeout(linkTimer); linkTimer = setTimeout(() => syncLinked(false), 1200); }
 async function syncLinked(asked, overwrite) {
   while (syncing) await syncing;
   let free; syncing = new Promise(r => { free = r; });
@@ -550,7 +549,9 @@ async function syncLinked(asked, overwrite) {
   try {
     if (!handle || !Vault.isOpen) return;
     let perm = await handle.queryPermission({ mode: 'readwrite' });
-    if (perm !== 'granted' && asked) perm = await handle.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && (asked || (!UI.linkAsked && navigator.userActivation?.isActive))) { UI.linkAsked = true; perm = await handle.requestPermission({ mode: 'readwrite' }); }
+    // Browsers only show their permission prompt after a tap, so wait for the first one.
+    if (perm !== 'granted' && !UI.linkAsked) addEventListener('pointerup', () => { if (Vault.isOpen && UI.linked) syncLinked(false); }, { once: true });
     if (perm !== 'granted') { state('Paused. Choose Sync now to let the app use this file again.'); return; }
     // A file that is not ours is never overwritten unless the person just created it in the save picker.
     const f = overwrite ? null : await syncText(handle);
@@ -559,7 +560,7 @@ async function syncLinked(asked, overwrite) {
       else {
         const theirs = await Vault.openWithOwnKey(f);
         if (!theirs) { state('Paused. Choose Sync now and enter the backup password.'); return; }
-        if (mergeItems(Vault.items, theirs)) { await Vault.save(); render(); }
+        if (await Vault.absorb(f, theirs)) render();
       }
     }
     if (!Vault.isOpen) return;
@@ -613,7 +614,7 @@ async function lockNow() {
     await Vault.queue;
     if (snap) UI.draft = await Crypt.seal(Vault.dek, snap);
   } finally {
-    clearTimeout(linkTimer);
+    clearTimeout(linkTimer); clearTimeout(Cloud.timer); Cloud.timer = Cloud.access = null; Cloud.state = '';
     UI.form = null; Vault.lock(); Urls.clear();
     document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); });
     $('#toast').className = ''; $('#toast').replaceChildren();
@@ -658,6 +659,7 @@ async function entered() {
   else render();
   UI.linked = window.showSaveFilePicker ? await DB.get('handle') || null : null;
   if (UI.linked) syncLinked(false);
+  Cloud.sync({ opening: true });
   navigator.storage?.persist?.().catch(() => {});
   Files.tidy().catch(console.error);
 }
@@ -695,7 +697,7 @@ function welcome(restored, source) {
       const [file] = await pickFiles(); if (!file) return;
       try { const f = await Vault.readBackup(file), got = await backupPasswordPrompt(f); if (got) welcome({ dek: got.dek, items: got.items, backup: f.backup }, f); }
       catch (e) { toast(e.message); }
-    } }, 'Restore from a backup')));
+    } }, 'Restore from a backup'), h('br'), 'Using Dropbox? Continue, then connect it in Settings.'));
 }
 
 // ---- Auto-lock and other windows ----
@@ -703,13 +705,15 @@ for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () =
 function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) Cloud.flush();
   if (document.hidden || !Vault.isOpen) return;
   if (expired()) return lockNow();
   const rec = await Vault.stored();
   if (!rec) { Vault.lock(); return location.reload(); }
   if (rec.rev !== Vault.rev) {
-    try { const d = await Crypt.open(Vault.dek, rec.data); mergeItems(Vault.items, cleanItems(d.items)); Object.assign(Vault, { rev: rec.rev, meta: { v: 1, lock: rec.lock, backup: rec.backup } }); render(); }
+    try { const d = await Crypt.open(Vault.dek, rec.data); mergeItems(Vault.items, cleanItems(d.items)); Object.assign(Vault, { rev: rec.rev, prefs: d.prefs || {}, meta: { v: 1, lock: rec.lock, backup: rec.backup } }); render(); }
     catch { Vault.lock(); location.reload(); return; }
   }
   if (UI.linked) syncLinked(false);
+  Cloud.sync();
 });
