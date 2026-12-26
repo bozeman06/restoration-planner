@@ -84,7 +84,7 @@ const DB = {
 const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
-    'bought', 'cost', 'budget', 'notes', 'icon'],
+    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto'],
   part: ['vehicleId', 'name', 'number', 'category', 'status', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
@@ -93,14 +93,14 @@ const FIELDS = {
   rental: ['vehicleId', 'name', 'status', 'company', 'contact', 'phone', 'email', 'address', 'url', 'pickup', 'due', 'cost', 'deposit', 'notes', 'created'],
   // Mechanics and towing companies are shared by every vehicle, so they carry no vehicleId.
   shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
-  // An uploaded photo, video or PDF. Its bytes are stored apart, encrypted with the key kept here in `fk`.
-  file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created']
+  // An uploaded photo, video or PDF. A photo used for paint colors names its chosen color and a `mask` file. Its bytes are stored apart, encrypted with the key kept here in `fk`.
+  file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created', 'maskId', 'paint']
 };
 const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'deposit', 'created', 'size', 'chunks', 'thumb']);
 
 const DAY = 86400000, KEEP_KEYS = 180 * DAY;
 const NEEDS_NAME = { part: 'name', owner: 'name', video: 'title', inventory: 'name', rental: 'name', shop: 'name', file: 'name' };
-const FILE_MIME = { image: /^image\/(jpeg|png|webp)$/, video: /^video\/[\w.+-]{1,40}$/, pdf: /^application\/pdf$/ };
+const FILE_MIME = { image: /^image\/(jpeg|png|webp)$/, video: /^video\/[\w.+-]{1,40}$/, pdf: /^application\/pdf$/, mask: /^image\/png$/ };
 const validHeader = h => !!h && ['salt', 'iv', 'ct'].every(k => typeof h[k] === 'string' && h[k].length < 200) && h.iter >= 100000 && h.iter <= 5000000 && (h.at === undefined || Number.isFinite(h.at));
 
 // Every record passes through here on its way in, whether typed, stored, or read from a backup or the cloud.

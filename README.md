@@ -27,6 +27,10 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - Save a backup asks whether to include them. The Windows synced file never does, to keep it small.
 - PDF manuals open in the built-in reader. Very old or unusual PDFs may need Save a copy.
 
+## Paint colors
+- On the Vehicle page, upload a photo, mark the painted body once, then tap a color. Everything runs on the device.
+- The marked area is an encrypted black and white picture kept beside the photo (`src/paint.js`).
+
 ## Security
 - AES-256-GCM encryption. PIN, password and backup password go through PBKDF2-SHA-256 with 600,000 rounds.
 - With no PIN or password set, data is still encrypted, but anyone using that browser can open the app.

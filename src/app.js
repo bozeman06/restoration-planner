@@ -300,9 +300,10 @@ async function removeRecord(rec) {
   let ids = [rec.id], label = `${rec.caption || rec.name || rec.title || 'Item'} deleted`;
   if (rec.t === 'vehicle') {
     const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id)];
-    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('rental', rec.id).length} tool rentals, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
+    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('rental', rec.id).length} tool rentals, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).filter(f => f.kind !== 'mask').length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
     ids = ids.concat(kids.map(k => k.id)); label = `${vehicleName(rec)} deleted`;
   }
+  if (rec.maskId) ids.push(rec.maskId);
   const { gone, done } = Vault.remove(ids);
   render();
   if (await commit(done)) toast(label, 'Undo', async () => { if (Vault.isOpen && await commit(Vault.restore(gone))) render(); });
@@ -331,6 +332,7 @@ const PAGES = {
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
       missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      paintSection(v),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
       h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
@@ -684,7 +686,7 @@ function lockForm({ yes, cancel, skip, done, title = 'Choose a PIN or password' 
 function closeVault() {
   clearTimeout(linkTimer); Cloud.stop();
   syncing = null; confirmedAt = 0;
-  Vault.lock(); Urls.clear();
+  Vault.lock(); Urls.clear(); Paint.clear();
   for (const e of [...openDialogs]) { try { e.end(); } catch (x) { console.error(x); } e.close(); }
   UI.form = null; UI.linked = null; UI.linkState = '';
   $('#toast').className = ''; $('#toast').replaceChildren(); $('#toast').hidePopover?.();

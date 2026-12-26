@@ -1,5 +1,5 @@
 // Attacks on the app: lock bypass, tampered backups, two windows at once, data leaving without the PIN.
-import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict';
 const serve = dir => http.createServer((q, s) => {
   const f = path.join(path.resolve(dir), q.url === '/' ? 'index.html' : path.basename(q.url));
   if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
@@ -134,8 +134,8 @@ T('changing the PIN and the backup password at the same moment leaves the data o
   await p.reload(); await unlock(p, '775201'); await p.locator('nav').waitFor(); assert(await p.evaluate(async () => { const f = Vault.parseBackup(await Vault.backupText()); return !!await Vault.openWithPassword(f, 'purple truck 73'); }));
 }),
 T('a window still running the previous version cannot write over a new PIN', async () => {
-  if (!fs.existsSync('/tmp/old.html')) return;
-  const c = await ctx({ serviceWorkers: 'block' }); await c.route(url, r => r.fulfill({ contentType: 'text/html', body: fs.readFileSync('/tmp/old.html') })); const old = await tab(c); await btn(old, 'Skip for now').click(); await car(old, 'Chevrolet');
+  let body; try { body = execFileSync('git', ['show', '5e97a28:docs/index.html'], { maxBuffer: 1e8 }); } catch { return; } // The last version before the change.
+  const c = await ctx({ serviceWorkers: 'block' }); await c.route(url, r => r.fulfill({ contentType: 'text/html', body })); const old = await tab(c); await btn(old, 'Skip for now').click(); await car(old, 'Chevrolet');
   await c.unroute(url); const p = await tab(c); await p.locator('nav').waitFor(); assert.deepEqual(await makes(p), ['Chevrolet']); await p.evaluate(() => Vault.setLock('pin', '775201'));
   await old.evaluate(() => Vault.put({ id: crypto.randomUUID(), t: 'vehicle', make: 'Old' }).catch(() => {})); await p.reload(); await unlock(p, '775201'); await p.locator('nav').waitFor(); assert.deepEqual(await makes(p), ['Chevrolet']);
 }),
