@@ -31,6 +31,10 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - On the Vehicle page, upload a photo, mark the painted body once, then tap a color. Everything runs on the device.
 - The marked area is an encrypted black and white picture kept beside the photo (`src/paint.js`).
 
+## Barcodes
+- Parts, Scan a barcode: use a USB or Bluetooth scanner, the phone camera, a photo, or type the number. On the Parts page a scanner works without pressing anything.
+- Codes are read on the device (zxing-wasm, MIT). Store barcodes hold only a product number; the app remembers what you typed for it.
+
 ## Security
 - AES-256-GCM encryption. PIN, password and backup password go through PBKDF2-SHA-256 with 600,000 rounds.
 - With no PIN or password set, data is still encrypted, but anyone using that browser can open the app.

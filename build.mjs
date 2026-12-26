@@ -2,14 +2,15 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'app', 'media', 'paint', 'services', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
+const app = ['vault', 'reports', 'app', 'media', 'paint', 'services', 'scan', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
   .replace('__VERSION__', JSON.parse(r('package.json')).version).replace('__RELEASED__', new Date().toISOString().slice(0, 10)); // Raise the version in package.json with each release.
 // The published app is sealed in a function so nothing in it can be reached from the page or the console.
 // Tests use a second build with the names left open.
 const out = process.env.TEST_BUILD ? 'test-build' : 'docs';
 const scripts = [lib, process.env.TEST_BUILD ? app : `(() => {\n${app}\n})();`].map(s => s.replace(/<\/script/gi, '<\\/script'));
 const pdf = ['pdf', 'pdf.worker'].map(f => r(`node_modules/pdfjs-dist/legacy/build/${f}.min.mjs`).replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'));
-const csp = ["default-src 'none'", "script-src " + [...scripts, ...pdf].map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' '),
+const scan = r('node_modules/zxing-wasm/dist/iife/reader/index.js').replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script');
+const csp = ["default-src 'none'", "script-src " + [...scripts, ...pdf, scan].map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' ') + " 'wasm-unsafe-eval'", // Lets the barcode reader run. It does not allow scripts made from text.
   "style-src 'unsafe-inline'", "img-src 'self' data: blob:", 'media-src blob:', 'font-src data:', "manifest-src 'self'", "worker-src 'self'", "connect-src https://api.dropboxapi.com https://content.dropboxapi.com", "form-action 'none'", "base-uri 'none'"].join('; ');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -21,6 +22,7 @@ const html = `<!DOCTYPE html>
 <style>${r('src/style.css')}</style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">${pdf[0]}</script><script type="text/plain" id="pdf-worker">${pdf[1]}</script>
+<script type="text/plain" id="scan-lib">${scan}</script><script type="text/plain" id="scan-wasm">${fs.readFileSync('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm').toString('base64')}</script>
 <script>${scripts[0]}</script><script>${scripts[1]}</script></body></html>`;
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(`${out}/index.html`, html);

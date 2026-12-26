@@ -176,7 +176,7 @@ const FORMS = {
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
     F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }),
-    F('category', 'Category', { list: ['Engine', 'Transmission', 'Drivetrain', 'Suspension', 'Brakes', 'Steering', 'Cooling', 'Fuel system', 'Exhaust', 'Electrical', 'Body', 'Paint', 'Glass', 'Interior', 'Wheels and tires', 'Hardware', 'Fluids'] }), F('number', 'Part number'),
+    F('category', 'Category', { list: ['Engine', 'Transmission', 'Drivetrain', 'Suspension', 'Brakes', 'Steering', 'Cooling', 'Fuel system', 'Exhaust', 'Electrical', 'Body', 'Paint', 'Glass', 'Interior', 'Wheels and tires', 'Hardware', 'Fluids'] }), F('number', 'Part number'), F('barcode', 'Barcode', { mode: 'text', ph: 'Filled in when you scan' }),
     F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   owner: { noun: 'owner', groups: [[null, [F('name', 'Name', { req: true, wide: true }), F('address', 'Address', { area: true, rows: 2 }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }),
     F('from', 'Date they purchased it', { date: true }), F('to', 'Date they sold it', { date: true }), F('notes', 'Notes', { area: true })]]] },
@@ -223,7 +223,9 @@ function vinHint(v) {
   return v[8] === (sum === 10 ? 'X' : String(sum)) ? '17 characters, and the check digit matches.' : 'The check digit does not match. Fine for some imports; otherwise re-check it.';
 }
 
+// `scan` adds a line of help on top and says what "add next" should do instead of opening an empty form.
 function openForm(type, rec, draft, preset) {
+  const scan = preset?.next ? preset : null; if (scan) preset = null;
   const def = FORMS[type], isNew = !rec, inputs = {}, errs = {};
   const base = rec || { id: newId(), t: type, ...(type === 'vehicle' || type === 'shop' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'rental' ? { status: 'Planned', created: Date.now() } : type === 'shop' ? { kind: 'Mechanic', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}), ...preset };
   const show = (f, r) => f.money ? (r[f.k] == null ? '' : (r[f.k] / 100).toFixed(2)) : r[f.k] == null ? '' : String(r[f.k]);
@@ -278,9 +280,9 @@ function openForm(type, rec, draft, preset) {
     // Another device may have changed this record since the form opened, so apply only what was typed here.
     const latest = Vault.items.get(base.id), before = JSON.parse(start());
     if (!isNew && latest && !latest.del) for (const k of new Set([...Object.keys(latest), ...Object.keys(out)])) if (!(k in inputs) || inputs[k].value === before[k]) out[k] = latest[k];
-    if (!await commit(Vault.put(out), again ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added. Enter the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
+    if (!await commit(Vault.put(out), again ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added. ${scan ? 'Scan' : 'Enter'} the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
     UI.form = null; close(); render();
-    if (again) openForm(type, null, null, preset);
+    if (again && scan) scan.next(); else if (again) openForm(type, null, null, preset);
   };
   const cancel = async close => {
     if (JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
@@ -288,11 +290,11 @@ function openForm(type, rec, draft, preset) {
   };
   const { d } = openDialog(close => h('form.box', { novalidate: true, onsubmit: e => { e.preventDefault(); save(close); } },
     h('header', h('h2', isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
-    h('div.scroll', def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
+    h('div.scroll', scan && h('p.scannote', scan.note), def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
     h('p.error.formerr', { role: 'alert' }), h('div.actions',
       !isNew && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); removeRecord(rec); } }, 'Delete'),
       h('button.plain', { type: 'button', onclick: () => cancel(close) }, 'Cancel'),
-      isNew && def.again && h('button.plain', { type: 'button', onclick: () => save(close, true) }, 'Save, add next'),
+      isNew && def.again && h('button.plain', { type: 'button', onclick: () => save(close, true) }, scan ? 'Save, scan next' : 'Save, add next'),
       h('button.primary', { type: 'submit' }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
   UI.form = { snapshot: () => JSON.stringify(read()) === start() ? null : { type, id: rec ? rec.id : null, vehicleId: base.vehicleId, values: read() } };
   if (isNew) d.querySelector('input').focus();
@@ -350,7 +352,7 @@ const PAGES = {
     const draw = () => {
       const q = UI.search.trim().toLowerCase();
       const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) &&
-        (!q || [p.name, p.number, p.category, p.source, p.notes].some(s => s && s.toLowerCase().includes(q))));
+        (!q || [p.name, p.number, p.barcode, p.category, p.source, p.notes].some(s => s && s.toLowerCase().includes(q))));
       const cmp = { category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
         cost: (a, b) => lineTotal(b) - lineTotal(a), newest: (a, b) => (b.created || 0) - (a.created || 0) }[UI.sort];
       list.sort(cmp);
@@ -368,7 +370,7 @@ const PAGES = {
         h('div', h('span', 'Bought'), h('strong', money(t.bought))), h('div', h('span', 'Still to buy'), h('strong', money(t.left))), inc ? h('div', h('span', 'Tool rentals'), h('strong', money(rentCost))) : '');
     };
     draw();
-    return [pageHead('Parts', all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
+    return [pageHead('Parts', h('button.plain', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
       all.length > 0 && h('div.filters', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
         h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
