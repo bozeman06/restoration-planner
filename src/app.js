@@ -71,6 +71,8 @@ function icon(name) {
   p.setAttribute('d', ICONS[name]); s.append(p); return s;
 }
 
+// Filled in by build.mjs.
+const APP = { version: '__VERSION__', released: '__RELEASED__', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -440,7 +442,8 @@ const PAGES = {
         h('div.row', btn('Save a backup', saveBackup), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
-      h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger')))];
+      h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
+      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))))];
   }
 };
 

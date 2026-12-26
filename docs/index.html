@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-KCUW0yUzagFXZ/QXY3hj7uOSu+Oi2LBGjOLRN1uJInU=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-e0YKoFt+xo1g5qq2EZtVZNmeHRLoJ4jX/SwHHUOFH04=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0='; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -148,6 +148,7 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 .viewer>header .row{flex:none;flex-wrap:nowrap}.swatches .ownpaint{white-space:nowrap;grid-column:span 3}
 .painttools{display:grid;gap:.6rem;padding:.7rem 1rem calc(.7rem + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.toolrow{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:center}.slide span{font-weight:600;font-size:.92rem;display:block}.slide input{min-height:32px;padding:0;border:0;background:none;accent-color:var(--accent)}.zooms{display:flex;gap:.5rem}.zooms button:not(:first-child){min-width:48px;font-size:1.2rem;padding:0}
 @media(max-width:719px){.painttools .toolrow:first-of-type{grid-template-columns:1fr 1fr}.painttools .seg{padding:3px}.painttools .seg span{font-size:.9rem;padding:.1rem}}
+.about .specs{margin:0}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -1286,6 +1287,8 @@ function icon(name) {
   p.setAttribute('d', ICONS[name]); s.append(p); return s;
 }
 
+// Filled in by build.mjs.
+const APP = { version: '1.6.0', released: '2026-12-26', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1655,7 +1658,8 @@ const PAGES = {
         h('div.row', btn('Save a backup', saveBackup), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
-      h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger')))];
+      h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
+      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))))];
   }
 };
 

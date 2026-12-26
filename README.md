@@ -41,5 +41,5 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - CSV and PDF exports are not encrypted.
 
 ## Change the app
-`npm install`, edit `src/`, `npm run build` (writes `docs/`, needs Chrome), `npm test`. `test/security.mjs` holds the attack tests.
+`npm install`, edit `src/`, raise `version` in `package.json` (shown in Settings), `npm run build` (writes `docs/`, needs Chrome), `npm test`. `test/security.mjs` holds the attack tests.
 PDF output uses jsPDF and jsPDF-AutoTable (MIT). The PDF reader is PDF.js (Apache 2.0).

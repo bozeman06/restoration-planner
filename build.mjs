@@ -2,7 +2,8 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'app', 'media', 'paint', 'services', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n');
+const app = ['vault', 'reports', 'app', 'media', 'paint', 'services', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
+  .replace('__VERSION__', JSON.parse(r('package.json')).version).replace('__RELEASED__', new Date().toISOString().slice(0, 10)); // Raise the version in package.json with each release.
 // The published app is sealed in a function so nothing in it can be reached from the page or the console.
 // Tests use a second build with the names left open.
 const out = process.env.TEST_BUILD ? 'test-build' : 'docs';
