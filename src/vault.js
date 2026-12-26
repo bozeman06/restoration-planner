@@ -49,35 +49,39 @@ const DB = {
   p: null,
   open() {
     return this.p ||= new Promise((ok, no) => {
-      const r = indexedDB.open('restoration-planner', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      const r = indexedDB.open('restoration-planner', 2);
+      r.onupgradeneeded = () => { for (const s of ['kv', 'files']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };
       r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); this.p = null; }; ok(r.result); };
       r.onerror = () => { this.p = null; no(r.error); };
     });
   },
-  async tx(mode, fn) {
+  async tx(mode, fn, store = 'kv') {
     const db = await this.open();
     return new Promise((ok, no) => {
-      const t = db.transaction('kv', mode), q = fn(t.objectStore('kv'));
+      const t = db.transaction(store, mode), q = fn(t.objectStore(store));
       t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error);
     });
   },
   get(k) { return this.tx('readonly', s => s.get(k)); },
   put(k, v) { return this.tx('readwrite', s => s.put(v, k)); },
   del(k) { return this.tx('readwrite', s => s.delete(k)); },
-  clear() { return this.tx('readwrite', s => s.clear()); }
+  async clear() { await this.tx('readwrite', s => s.clear(), 'files'); return this.tx('readwrite', s => s.clear()); }
 };
 
 // ---- Records -------------------------------------------------------------
 const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
-    'bought', 'cost', 'budget', 'notes'],
+    'bought', 'cost', 'budget', 'notes', 'icon'],
   part: ['vehicleId', 'name', 'number', 'category', 'status', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
-  video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created']
+  video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
+  inventory: ['vehicleId', 'partId', 'name', 'category', 'brand', 'model', 'serial', 'location', 'installed', 'installer',
+    'warranty', 'source', 'url', 'notes', 'created'],
+  // An uploaded photo, video or PDF. Its bytes are stored apart, encrypted with the key kept here in `fk`.
+  file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created']
 };
-const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'created']);
+const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'created', 'size', 'chunks', 'thumb']);
 
 function cleanRecord(r) {
   if (!r || typeof r !== 'object' || !Object.hasOwn(FIELDS, r.t) || !/^[\w-]{8,64}$/.test(r.id) || !Number.isFinite(r.u)) return null;
@@ -103,6 +107,58 @@ function mergeItems(mine, theirs) {
   }
   return changed;
 }
+
+// ---- Uploaded files ------------------------------------------------------
+// Each file is cut into pieces, and every piece is encrypted with that file's own key. The pieces can
+// then go into a backup exactly as stored, and they never need re-encrypting when a password changes.
+const Files = {
+  PIECE: 4 * 1048576, keys: new Set(),
+  async load() { this.keys = new Set(await DB.tx('readonly', s => s.getAllKeys(), 'files')); },
+  put(key, v) { return DB.tx('readwrite', s => s.put(v, key), 'files').then(() => { this.keys.add(key); }); },
+  key: fk => crypto.subtle.importKey('raw', unb64(fk), 'AES-GCM', false, ['encrypt', 'decrypt']),
+  async seal(k, name, buf) {
+    const iv = rand(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(name) }, k, buf));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+    return out.buffer;
+  },
+  async add(blob, thumb, tick) {
+    const id = crypto.randomUUID(), fk = b64(rand(32)), k = await this.key(fk), n = Math.max(1, Math.ceil(blob.size / this.PIECE));
+    try {
+      for (let i = 0; i < n; i++) {
+        const name = `${id}/${i}`;
+        await this.put(name, { at: Date.now(), d: await this.seal(k, name, await blob.slice(i * this.PIECE, (i + 1) * this.PIECE).arrayBuffer()) });
+        tick?.();
+      }
+      if (thumb) await this.put(`${id}/t`, { at: Date.now(), d: await this.seal(k, `${id}/t`, await thumb.arrayBuffer()) });
+    } catch (e) { await this.drop([id]).catch(() => {}); throw e; }
+    return { id, fk, size: blob.size, chunks: n, thumb: thumb ? 1 : 0 };
+  },
+  async piece(k, name) {
+    const v = await DB.tx('readonly', s => s.get(name), 'files');
+    if (!v) throw new Error('missing');
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.d.slice(0, 12), additionalData: te.encode(name) }, k, v.d.slice(12));
+  },
+  async read(rec) {
+    const k = await this.key(rec.fk), parts = [];
+    for (let i = 0; i < rec.chunks; i++) parts.push(new Blob([await this.piece(k, `${rec.id}/${i}`)]));
+    return new Blob(parts, { type: rec.mime });
+  },
+  async thumb(rec) { return new Blob([await this.piece(await this.key(rec.fk), `${rec.id}/t`)], { type: 'image/jpeg' }); },
+  async drop(ids) {
+    const gone = new Set(ids), ks = [...this.keys].filter(k => gone.has(k.split('/')[0]));
+    for (const k of ks) { await DB.tx('readwrite', s => s.delete(k), 'files'); this.keys.delete(k); }
+  },
+  // Remove pieces whose record was deleted. Recent ones stay, in case of Undo or an upload in another window.
+  async tidy() {
+    const live = new Set(Vault.list('file').map(f => f.id));
+    for (const k of [...this.keys]) {
+      if (live.has(k.split('/')[0])) continue;
+      const v = await DB.tx('readonly', s => s.get(k), 'files');
+      if (!Vault.isOpen) return;
+      if (!v || Date.now() - v.at > 3600000) { await DB.tx('readwrite', s => s.delete(k), 'files'); this.keys.delete(k); }
+    }
+  }
+};
 
 // ---- Vault ---------------------------------------------------------------
 const Vault = {
@@ -172,6 +228,7 @@ const Vault = {
     this.items.set(rec.id, cleanRecord(rec));
     return this.save();
   },
+  putAll(recs) { for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
   remove(ids) {
     const gone = [];
     for (const id of ids) {
@@ -199,6 +256,40 @@ const Vault = {
     if (!f || f.app !== 'restoration-planner' || !f.backup || !f.data) throw new Error('That file is not a Restoration Planner backup.');
     if (f.v !== 1) throw new Error('That backup was made by a newer version of the app. Update this app, then try again.');
     return f;
+  },
+  // A full backup is the text above on one line, listing the pieces, followed by the encrypted pieces themselves.
+  async fullBackup(tick) {
+    const head = JSON.parse(await this.backupText()), parts = [], files = Vault.list('file');
+    head.files = [];
+    let missing = 0;
+    for (const f of files) {
+      const names = Array.from({ length: f.chunks }, (_, i) => `${f.id}/${i}`);
+      if (names.some(n => !Files.keys.has(n))) { missing++; continue; }
+      if (Files.keys.has(`${f.id}/t`)) names.push(`${f.id}/t`);
+      for (const n of names) { const v = await DB.tx('readonly', s => s.get(n), 'files'); parts.push(new Blob([v.d])); head.files.push([n, v.d.byteLength]); tick?.(); }
+    }
+    return { blob: new Blob([JSON.stringify(head), '\n', ...parts], { type: 'text/plain' }), missing };
+  },
+  async readBackup(file) {
+    let cut = -1;
+    for (let at = 0; at < file.size && cut < 0; at += 1048576) { const i = new Uint8Array(await file.slice(at, at + 1048576).arrayBuffer()).indexOf(10); if (i >= 0) cut = at + i; }
+    const f = this.parseBackup(await file.slice(0, cut < 0 ? file.size : cut).text());
+    if (f.files) { f.source = file; f.start = cut + 1; }
+    return f;
+  },
+  // Copy in the pieces this device lacks. Returns how many files the backup was too short to supply.
+  async takeFiles(f, tick) {
+    if (!Array.isArray(f.files) || !f.source) return 0;
+    let at = f.start; const bad = new Set();
+    for (const [name, len] of f.files) {
+      if (typeof name !== 'string' || !/^[\w-]{8,64}\/(\d+|t)$/.test(name) || !Number.isInteger(len) || len < 28) throw new Error('That backup is damaged.');
+      const id = name.split('/')[0], rec = this.items.get(id), from = at; at += len;
+      if (!rec || rec.del || rec.t !== 'file' || Files.keys.has(name)) continue;
+      if (at > f.source.size) { bad.add(id); continue; }
+      await Files.put(name, { at: Date.now(), d: await f.source.slice(from, at).arrayBuffer() });
+      tick?.();
+    }
+    return bad.size;
   },
   // Returns null when the file was made with a different key, so the caller can ask for its password.
   async openWithOwnKey(f) { try { return cleanItems((await Crypt.open(this.dek, f.data)).items); } catch { return null; } },

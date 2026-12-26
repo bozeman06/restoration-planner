@@ -2,10 +2,11 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'app'].map(f => r(`src/${f}.js`)).join('\n');
+const app = ['vault', 'reports', 'app', 'media', 'start'].map(f => r(`src/${f}.js`)).join('\n');
 const scripts = [lib, app].map(s => s.replace(/<\/script/gi, '<\\/script'));
-const csp = ["default-src 'none'", "script-src " + scripts.map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' '),
-  "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "manifest-src 'self'", "worker-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
+const pdf = ['pdf', 'pdf.worker'].map(f => r(`node_modules/pdfjs-dist/legacy/build/${f}.min.mjs`).replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'));
+const csp = ["default-src 'none'", "script-src " + [...scripts, ...pdf].map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' '),
+  "style-src 'unsafe-inline'", "img-src 'self' data: blob:", 'media-src blob:', 'font-src data:', "manifest-src 'self'", "worker-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"].join('; ');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
@@ -15,6 +16,7 @@ const html = `<!DOCTYPE html>
 <title>Restoration Planner</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>${r('src/style.css')}</style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
+<script type="text/plain" id="pdf-lib">${pdf[0]}</script><script type="text/plain" id="pdf-worker">${pdf[1]}</script>
 <script>${scripts[0]}</script><script>${scripts[1]}</script></body></html>`;
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('docs/index.html', html);

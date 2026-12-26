@@ -18,6 +18,11 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - Windows (Edge or Chrome): Settings, Create a synced file, and save it inside your OneDrive, Google Drive, Dropbox or iCloud folder. Changes copy to it while the app is open.
 - Phones: Save a backup and pick your cloud app; Open a backup on another device. Devices merge, and the newest edit of each item wins.
 
+## Photos, videos and manuals
+- Uploads are encrypted and stored on the device. Limits: 300 MB per video, 100 MB per PDF. Photos are resized to 2400 pixels.
+- Save a backup asks whether to include them. The Windows synced file never does, to keep it small.
+- PDF manuals open in the built-in reader. Very old or unusual PDFs may need Save a copy.
+
 ## Security
 - AES-256-GCM encryption. PIN, password and backup password go through PBKDF2-SHA-256 with 600,000 rounds.
 - With no PIN or password set, data is still encrypted, but anyone using that browser can open the app.
@@ -26,4 +31,4 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 
 ## Change the app
 `npm install`, edit `src/`, `npm run build` (writes `docs/`, needs Chrome), `npm test`.
-PDF output uses jsPDF and jsPDF-AutoTable (MIT).
+PDF output uses jsPDF and jsPDF-AutoTable (MIT). The PDF reader is PDF.js (Apache 2.0).

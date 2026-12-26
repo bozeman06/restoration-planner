@@ -40,6 +40,16 @@ const ICONS = {
   videos: 'M3.5 5.5h17v13h-17zM10 9.2v5.6l4.8-2.8z',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4M9 14.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  inventory: 'M5 5.2h14V20H5zM9 3.5h6v3.4H9zM8 11.2l1.1 1.1 1.9-2.1M13.2 11.4H16M8 15.8l1.1 1.1 1.9-2.1M13.2 16H16',
+  image: 'M3.5 5h17v14h-17zM8.5 11a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4M4 17.5l5-4.5 3.5 3 3-2.5 5 4',
+  v_car: 'M5 16.5H2.8v-3.2l3-.9 2.4-3.5a2 2 0 0 1 1.7-.9h4a2 2 0 0 1 1.5.7l3 3.6 2.8.8v3.4H19M9 16.5h6M5.8 12.4h12.6M12 8v4.4M5 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  v_pickup: 'M5 16.5H2.5v-3.6l2.6-.9 2-4.2h5.4V12h9v4.5H19M9 16.5h6M5.1 12h7.4M5 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  v_suv: 'M5 16.5H2.5v-3.9l2.4-.9 2.2-4.4h13.4v9.2H19M9 16.5h6M4.9 11.7h15.6M12 7.3v4.4M16.5 7.3v4.4M5 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  v_van: 'M5 16.5H2.5v-4.3l3-6.2h16v10.5H19M9 16.5h6M10.5 6v5.5H2.9M5 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  v_convertible: 'M5 16.5H2.5v-2.8l5.3-1.3L10 8.8M7.8 12.4h9l.9-1.7 1.3 1.7 2.5.6v3.5H19M9 16.5h6M5 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M15 16.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
+  v_motorcycle: 'M2.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M15.5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0M5.5 16l3.6-5.2h5.4M7 7.5h2.6l2.9 8.5h-2.8M12.5 16l3.2-5.2h4M18.5 16l-2.8-5.2',
+  v_bigrig: 'M4.5 17H2.5v-4.2l2-.8 1.2-4.5h3.8V17H8.5M9.5 14.5h12V17H20.5M12.5 17h4M11.5 14.5V5h10v9.5M4.5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12.5 17a2 2 0 0 0 4 0M16.5 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0M9.5 11.8H4.6',
+  v_tractor: 'M3.5 17.3a2 2 0 1 0 4 0 2 2 0 0 0-4 0M12 15a4.3 4.3 0 1 0 8.6 0 4.3 4.3 0 0 0-8.6 0M7.5 17.3h5M4.2 15.3v-4h7.3V5h6.3l.8 5.8M11.5 11.3l1.7 1M7 11.3V7.5M16.3 15h.01',
   link: 'M9 15l6-6M8 11l-2.2 2.2a3.5 3.5 0 0 0 5 5L13 16M11 8l2.2-2.2a3.5 3.5 0 0 1 5 5L16 13'
 };
 function icon(name) {
@@ -48,8 +58,8 @@ function icon(name) {
   p.setAttribute('d', ICONS[name]); s.append(p); return s;
 }
 
-const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
-const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['settings', 'Settings']];
+const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
+const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['settings', 'Settings']];
 const STATUSES = ['Needed', 'Ordered', 'Received', 'Installed'];
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
@@ -140,6 +150,8 @@ const FORMS = {
     F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   owner: { noun: 'owner', groups: [[null, [F('name', 'Name', { req: true, wide: true }), F('address', 'Address', { area: true, rows: 2 }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }),
     F('from', 'Date they purchased it', { date: true }), F('to', 'Date they sold it', { date: true }), F('notes', 'Notes', { area: true })]]] },
+  inventory: { noun: 'item', again: true, groups: [[null, [F('name', 'Part or equipment', { req: true, wide: true, ph: 'CD receiver' }), F('category', 'Category', { list: 'invcat' }), F('brand', 'Brand'), F('model', 'Model number'), F('serial', 'Serial number'),
+    F('location', 'Location on vehicle', { ph: 'Dash' }), F('installed', 'Installed on', { date: true }), F('installer', 'Installed by'), F('warranty', 'Warranty until', { date: true }), F('source', 'Source', { list: 'source' }), F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   video: { noun: 'video', again: true, groups: [[null, [F('url', 'Video link', { url: true, req: true, wide: true, ph: 'Paste the address here' }), F('title', 'Title', { req: true, wide: true, ph: 'Rebuilding a TH350, part 1' }),
     F('topic', 'Topic', { list: 'topic', wide: true, ph: 'Videos are grouped by topic' }), F('notes', 'Notes', { area: true, ph: 'Such as the time where the useful bit starts' })]]] }
 };
@@ -169,7 +181,7 @@ function vinHint(v) {
 
 function openForm(type, rec, draft) {
   const def = FORMS[type], isNew = !rec, inputs = {}, errs = {};
-  const base = rec || { id: newId(), t: type, ...(type === 'vehicle' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'video' ? { created: Date.now() } : {}) };
+  const base = rec || { id: newId(), t: type, ...(type === 'vehicle' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}) };
   const show = (f, r) => f.money ? (r[f.k] == null ? '' : (r[f.k] / 100).toFixed(2)) : r[f.k] == null ? '' : String(r[f.k]);
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
   const field = f => {
@@ -185,7 +197,7 @@ function openForm(type, rec, draft) {
     const hint = f.hint === 'vin' && h('small.hint', vinHint(i.value));
     if (hint) i.addEventListener('input', () => { hint.textContent = vinHint(i.value); });
     const used = (t, k) => Vault.list(t).map(r => r[k]).filter(Boolean);
-    const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
+    const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'invcat' ? [...new Set(['Audio and electronics', 'Lighting', 'Safety equipment', 'Towing and recovery', 'Accessories', 'Engine', 'Transmission', 'Brakes', 'Suspension', 'Electrical', 'Interior', 'Body', 'Wheels and tires', ...used('inventory', 'category')])] : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
     return h('div.field' + (f.wide || f.area ? '.wide' : ''), h('label', { for: id }, f.label), i, opts && h('datalist', { id: id + '-l' }, opts.map(o => h('option', { value: o }))), hint, err);
   };
   const start = () => JSON.stringify(Object.fromEntries(def.groups.flatMap(g => g[1]).map(f => [f.k, show(f, base)])));
@@ -206,7 +218,7 @@ function openForm(type, rec, draft) {
     if (type === 'vehicle' && !bad && !['make', 'model', 'nickname', 'vin', 'plate'].some(k => out[k])) { errs.make.textContent = 'Enter at least a make, model or nickname.'; bad = inputs.make; }
     if (bad) { bad.focus(); return; }
     if (type === 'vehicle' && isNew) Vault.prefs.vehicle = out.id;
-    if (!await commit(Vault.put(out), again ? `${def.noun === 'part' ? 'Part' : 'Video'} added. Enter the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
+    if (!await commit(Vault.put(out), again ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added. Enter the next one.` : isNew ? `${def.noun[0].toUpperCase() + def.noun.slice(1)} added` : 'Changes saved')) return;
     UI.form = null; close(); render();
     if (again) openForm(type);
   };
@@ -215,7 +227,7 @@ function openForm(type, rec, draft) {
     UI.form = null; close();
   };
   const { d } = openDialog(close => h('form.box', { novalidate: true, onsubmit: e => { e.preventDefault(); save(close); } },
-    h('header', h('h2', isNew ? `Add ${def.noun === 'owner' ? 'an owner' : 'a ' + def.noun}` : `Edit ${def.noun}`)),
+    h('header', h('h2', isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
     h('div.scroll', def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
     h('div.actions',
       !isNew && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); removeRecord(rec); } }, 'Delete'),
@@ -227,10 +239,10 @@ function openForm(type, rec, draft) {
 }
 
 async function removeRecord(rec) {
-  let ids = [rec.id], label = `${rec.name || rec.title || 'Item'} deleted`;
+  let ids = [rec.id], label = `${rec.caption || rec.name || rec.title || 'Item'} deleted`;
   if (rec.t === 'vehicle') {
-    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id)];
-    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes its ${Vault.list('part', rec.id).length} parts, ${Vault.list('owner', rec.id).length} owner records and ${Vault.list('video', rec.id).length} videos.`, yes: 'Delete vehicle', danger: true })) return;
+    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('file', rec.id)];
+    if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
     ids = ids.concat(kids.map(k => k.id)); label = `${vehicleName(rec)} deleted`;
   }
   const { gone, done } = Vault.remove(ids);
@@ -254,11 +266,14 @@ const PAGES = {
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
     const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
     const missing = specs.filter(s => !s[1]).length;
-    return [pageHead(vehicleName(v), h('button.primary', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit')),
+    const all = vehicles();
+    return [all.length > 1 && h('ul.garage', { 'aria-label': 'Your vehicles' }, all.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x)))))),
+      h('div.pagehead', h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('button.primary', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit')),
       line && line !== vehicleName(v) && h('p.sub', line),
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
       missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
       h('section', h('h2', 'Parts cost so far'), h('p.costline', h('strong', money(t.all)), ' estimated, ', money(t.bought), ' bought',
         v.budget != null && (v.budget >= t.all ? `, ${money(v.budget - t.all)} left in budget` : `, ${money(t.all - v.budget)} over budget`), '. ',
@@ -358,6 +373,7 @@ const PAGES = {
       h('section.card', h('h2', 'Cloud backup'), h('p', 'Keep an encrypted copy in iCloud Drive, Google Drive, OneDrive, Dropbox or any other storage, and open it on your other devices. The cloud company cannot read it.'),
         window.showSaveFilePicker && (UI.linked ? h('div.linked', h('p', h('strong', UI.linked.name), h('br'), UI.linkState), h('div.row', btn('Sync now', () => syncLinked(true), '.primary'), btn('Unlink', unlink)))
           : h('div', h('p.hint', 'Automatic: pick a file inside the cloud folder on this device, and every change is copied to it.'), h('div.row', btn('Create a synced file', () => linkFile(true), '.primary'), btn('Use an existing one', () => linkFile(false))))),
+        window.showSaveFilePicker && h('p.hint', 'The synced file holds your details but not photos, videos or manuals. Save a backup can include those.'),
         h('p.hint', 'Manual: save a copy whenever you like. Opening one merges it with what is here; the newest edit of each item wins.'),
         h('div.row', btn('Save a backup', saveBackup, window.showSaveFilePicker ? '.plain' : '.primary'), btn('Open a backup', openBackup), hasBackup && btn('Change backup password', () => newBackupPassword(true)))),
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
@@ -411,14 +427,30 @@ async function newBackupPassword(change) {
 async function saveBackup() {
   const first = !Vault.meta.backup;
   if (first && !await newBackupPassword()) return;
-  if (first && isIOS) { toast('Password saved. Now tap Save a backup again.'); return; }
-  const file = new File([await Vault.backupText()], `restoration-backup-${today()}.txt`, { type: 'text/plain' });
-  if (isMobile && await share(file, 'Restoration Planner backup')) return;
-  download(file); toast(`Saved ${file.name}. Move it to your cloud folder.`);
+  const files = Vault.list('file'), size = files.reduce((t, f) => t + (f.size || 0), 0);
+  let full = false;
+  if (files.length) {
+    const pick = await new Promise(res => openDialog(close => { const b = (v, l, c) => h('button' + c, { type: 'button', onclick: () => { close(); res(v); } }, l);
+      return h('div.box.small', h('h2', 'Include photos, videos and manuals?'), h('p', `Your ${files.length} uploaded ${files.length === 1 ? 'file adds' : 'files add'} about ${fileSize(size)}. Leave them out for a small, quick backup of everything else.`),
+        h('div.actions', b(null, 'Cancel', '.plain'), b(false, 'Leave out', '.plain'), b(true, 'Include files', '.primary'))); }, { onCancel: c => { c(); res(null); } }));
+    if (pick === null) return;
+    full = pick;
+  }
+  let file, missing = 0;
+  if (full) {
+    const { close } = openDialog(() => h('div.box.small', h('h2', 'Preparing your backup'), h('p', { role: 'status' }, 'This can take a minute with large videos.')), { onCancel: () => {} });
+    try { const r = await Vault.fullBackup(() => { UI.last = Date.now(); }); missing = r.missing; file = new File([r.blob], `restoration-full-backup-${today()}.txt`, { type: 'text/plain' }); }
+    catch (e) { console.error(e); toast('Could not prepare the backup.'); return; } finally { close(); }
+  } else file = new File([await Vault.backupText()], `restoration-backup-${today()}.txt`, { type: 'text/plain' });
+  const send = async () => { if (isMobile && await share(file, 'Restoration Planner backup')) return; download(file); toast(`Saved ${file.name}. Move it to your cloud folder.`); };
+  if (!full && !(first && isIOS)) return send();
+  // Phones only open the share menu right after a tap, so ask for one once the file is ready.
+  openDialog(close => h('div.box.small', h('h2', 'Your backup is ready'), h('p', `${file.name}, ${fileSize(file.size)}.`), missing > 0 && h('p.error', `${missing} ${missing === 1 ? 'file is' : 'files are'} stored only on another device, so this backup does not contain ${missing === 1 ? 'it' : 'them'}.`),
+    h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), h('button.primary', { type: 'button', onclick: () => { close(); send(); } }, 'Save file'))));
 }
-function pickFile() {
+function pickFiles({ accept, multiple } = {}) {
   return new Promise(res => {
-    const i = h('input', { type: 'file', hidden: true, onchange: () => { res(i.files[0] || null); i.remove(); }, oncancel: () => { res(null); i.remove(); } });
+    const i = h('input', { type: 'file', hidden: true, accept, multiple, onchange: () => { res([...i.files]); i.remove(); }, oncancel: () => { res([]); i.remove(); } });
     document.body.append(i); i.click();
   });
 }
@@ -442,9 +474,17 @@ async function mergeBackup(f) {
   await Vault.adopt(got.dek, f.backup);
   return true;
 }
+async function bringFiles(f) {
+  if (!f.files) { toast('Backup merged into this device'); return; }
+  const { close } = openDialog(() => h('div.box.small', h('h2', 'Copying files'), h('p', { role: 'status' }, 'Bringing in photos, videos and manuals.')), { onCancel: () => {} });
+  try { const bad = await Vault.takeFiles(f, () => { UI.last = Date.now(); }); toast(bad ? `The backup is incomplete. ${bad} ${bad === 1 ? 'file' : 'files'} could not be copied.` : 'Backup and files merged into this device'); }
+  catch (e) { console.error(e); toast(e.name === 'QuotaExceededError' ? 'Your details were merged, but this device ran out of storage for the files.' : 'Your details were merged, but some files could not be copied.'); }
+  finally { close(); }
+}
+const syncText = async handle => { const file = await handle.getFile(); if (!file.size) return null; const f = await Vault.readBackup(file); if (f.files) throw new Error('That is a full backup, not a synced file. Use Open a backup for it.'); return f; };
 async function openBackup() {
-  const file = await pickFile(); if (!file) return;
-  try { if (await mergeBackup(Vault.parseBackup(await file.text()))) { render(); toast('Backup merged into this device'); linkedSoon(); } }
+  const [file] = await pickFiles(); if (!file) return;
+  try { const f = await Vault.readBackup(file); if (await mergeBackup(f)) { await bringFiles(f); render(); linkedSoon(); } }
   catch (e) { console.error(e); toast(e.message || 'Could not open that backup.'); }
 }
 
@@ -454,7 +494,7 @@ async function linkFile(create) {
   try { handle = create ? await showSaveFilePicker({ suggestedName: 'restoration-planner-sync.txt', types: FILE_TYPES }) : (await showOpenFilePicker({ types: FILE_TYPES }))[0]; }
   catch (e) { if (e.name !== 'AbortError') toast('This browser could not open the file picker.'); return; }
   try {
-    if (!create) Vault.parseBackup(await (await handle.getFile()).text());
+    if (!create && !await syncText(handle)) throw new Error('That file is empty.');
     if (await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') { toast('The app needs permission to write to that file.'); return; }
     if (create && !Vault.meta.backup && !await newBackupPassword()) return;
     UI.linked = handle; await DB.put('handle', handle);
@@ -475,10 +515,9 @@ async function syncLinked(asked, overwrite) {
     let perm = await handle.queryPermission({ mode: 'readwrite' });
     if (perm !== 'granted' && asked) perm = await handle.requestPermission({ mode: 'readwrite' });
     if (perm !== 'granted') { state('Paused. Choose Sync now to let the app use this file again.'); return; }
-    const text = await (await handle.getFile()).text();
     // A file that is not ours is never overwritten unless the person just created it in the save picker.
-    if (text && !overwrite) {
-      const f = Vault.parseBackup(text);
+    const f = overwrite ? null : await syncText(handle);
+    if (f) {
       if (asked) { if (!await mergeBackup(f)) { state('Not synced. The backup password is needed.'); return; } }
       else {
         const theirs = await Vault.openWithOwnKey(f);
@@ -538,19 +577,20 @@ async function lockNow() {
     if (snap) UI.draft = await Crypt.seal(Vault.dek, snap);
   } finally {
     clearTimeout(linkTimer);
-    UI.form = null; Vault.lock();
+    UI.form = null; Vault.lock(); Urls.clear();
     document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); });
     $('#toast').className = ''; $('#toast').replaceChildren();
     boot();
   }
 }
 async function eraseAll() {
-  if (!await ask({ title: 'Erase everything on this device?', text: 'All vehicles, parts, owners and videos stored here will be gone for good unless you have a backup.', yes: 'Erase', danger: true, typed: 'ERASE' })) return;
-  await Vault.queue; Vault.lock(); UI.linked = null; UI.draft = null;
+  if (!await ask({ title: 'Erase everything on this device?', text: 'All vehicles, parts, inventory, owners, photos, videos and manuals stored here will be gone for good unless you have a backup.', yes: 'Erase', danger: true, typed: 'ERASE' })) return;
+  await Vault.queue; Vault.lock(); Urls.clear(); Files.keys = new Set(); UI.linked = null; UI.draft = null;
   await DB.clear(); boot();
 }
 
 // ---- Shell ----
+async function pickVehicle(id) { Vault.prefs.vehicle = id; UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(Vault.save()); }
 function go(tab) { UI.tab = tab; render(); scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
 function render() {
   if (!Vault.isOpen) return;
@@ -560,7 +600,7 @@ function render() {
   const main = h('main', { tabindex: -1 }, previewNote(), PAGES[UI.tab]());
   const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))));
   const top = h('header.top', h('span.brand', 'Restoration Planner'),
-    all.length > 0 && h('div.switch', h('select', { 'aria-label': 'Current vehicle', onchange: async e => { Vault.prefs.vehicle = e.target.value; UI.search = UI.vsearch = ''; UI.status = 'All'; render(); await commit(Vault.save()); } }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x)))),
+    all.length > 0 && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x)))),
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);
@@ -570,12 +610,14 @@ function gate(...kids) { $('#app').className = 'gate'; $('#app').replaceChildren
 
 async function entered() {
   UI.fails = 0; UI.last = Date.now();
+  await Files.load();
   if (UI.draft) { let d = null; try { d = await Crypt.open(Vault.dek, UI.draft); } catch {} UI.draft = null; render();
     if (d) { const rec = d.id && Vault.items.get(d.id); if (!d.id || (rec && !rec.del)) openForm(d.type, rec || null, d); } }
   else render();
   UI.linked = window.showSaveFilePicker ? await DB.get('handle') || null : null;
   if (UI.linked) syncLinked(false);
   navigator.storage?.persist?.().catch(() => {});
+  Files.tidy().catch(console.error);
 }
 
 async function boot() {
@@ -604,18 +646,18 @@ function unlockScreen(rec) {
   } }, h('h2', `Enter your ${word}`), h('label.field', h('span', pin ? 'PIN' : 'Password'), i), err, h('div.actions', b)),
     h('p.gatefoot', h('button.link', { type: 'button', onclick: eraseAll }, `Forgot your ${word}?`), ' You can erase this device and restore from a backup.'));
 }
-function welcome(restored) {
+function welcome(restored, source) {
   gate(lockForm({ title: restored ? 'Backup opened. Protect it on this device' : 'Protect your project data', yes: 'Continue', skip: true,
-    done: async (mode, secret) => { await Vault.create({ mode, secret, ...restored }); entered(); } }),
+    done: async (mode, secret) => { await Vault.create({ mode, secret, ...restored }); await entered(); if (source?.files) { await bringFiles(source); render(); } } }),
     !restored && h('p.gatefoot', 'Used the app before? ', h('button.link', { type: 'button', onclick: async () => {
-      const file = await pickFile(); if (!file) return;
-      try { const f = Vault.parseBackup(await file.text()), got = await backupPasswordPrompt(f); if (got) welcome({ dek: got.dek, items: got.items, backup: f.backup }); }
+      const [file] = await pickFiles(); if (!file) return;
+      try { const f = await Vault.readBackup(file), got = await backupPasswordPrompt(f); if (got) welcome({ dek: got.dek, items: got.items, backup: f.backup }, f); }
       catch (e) { toast(e.message); }
     } }, 'Restore from a backup')));
 }
 
 // ---- Auto-lock and other windows ----
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (!expired()) UI.last = Date.now(); }, true);
+for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { if (!expired()) UI.last = Date.now(); }, true);
 function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
@@ -629,7 +671,3 @@ document.addEventListener('visibilitychange', async () => {
   }
   if (UI.linked) syncLinked(false);
 });
-
-applyTheme();
-boot();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

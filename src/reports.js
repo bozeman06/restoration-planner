@@ -36,6 +36,7 @@ const REPORTS = {
   source: ['Cost by source', 'What you are spending at each supplier'],
   vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
   owners: ['Owner history', 'Previous owners and contact details'],
+  inventory: ['Current inventory', 'Installed parts and equipment, with their manuals'],
   videos: ['Video library', 'Saved videos with their links'],
   full: ['Full project report', 'All of the above in one file']
 };
@@ -80,6 +81,11 @@ function buildReport(type, vehicles) {
     empty: 'No owners entered yet.'
   });
 
+  const inventoryTable = () => sections.push({
+    heading: 'Current inventory', cols: [...vcol, T('Item'), T('Category'), T('Brand'), T('Model'), T('Serial'), T('Location'), T('Installed'), T('Warranty until'), T('Manuals'), T('Link'), T('Notes')],
+    rows: get('inventory').sort((a, b) => (a.category || '\uffff').localeCompare(b.category || '\uffff') || a.name.localeCompare(b.name)).map(o => [...vval(o), o.name, o.category || '', o.brand || '', o.model || '', o.serial || '', o.location || '',
+      [niceDate(o.installed), o.installer].filter(Boolean).join(', '), niceDate(o.warranty), Vault.list('file', o.vehicleId).filter(f => f.parentId === o.id).map(f => f.caption || f.name).join('; '), o.url || '', o.notes || '']), empty: 'Nothing recorded yet.'
+  });
   const videoTable = () => sections.push({
     heading: 'Video library', cols: [...vcol, T('Title'), T('Topic'), T('Link'), T('Notes')],
     rows: sortVideos(get('video')).map(o => [...vval(o), o.title, o.topic || '', o.url || '', o.notes || '']), empty: 'No videos saved yet.'
@@ -91,9 +97,10 @@ function buildReport(type, vehicles) {
   if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
   if (type === 'vehicle') vehicleTable();
   if (type === 'owners') ownerTable();
+  if (type === 'inventory') inventoryTable();
   if (type === 'videos') videoTable();
   if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
-    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); ownerTable(); videoTable(); }
+    groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); inventoryTable(); ownerTable(); videoTable(); }
 
   return { title: REPORTS[type][0], subject: multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
 }
