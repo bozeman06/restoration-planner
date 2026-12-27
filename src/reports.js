@@ -22,6 +22,18 @@ function niceDate(iso) {
 function vehicleName(v) { return v.nickname || [v.year, v.make, v.model].filter(Boolean).join(' ') || 'Unnamed vehicle'; }
 function vehicleLine(v) { return [v.year, v.make, v.model, v.submodel, v.trim].filter(Boolean).join(' '); }
 
+const TIRES = [['tireFront', 'Front tires'], ['tireRear', 'Rear tires'], ['tireSpare', 'Spare tire']];
+const BULBS = [['bulbHead', 'Headlights'], ['bulbTail', 'Tail lights'], ['bulbFog', 'Fog lights'], ['bulbAux', 'Auxiliary lights'], ['bulbCab', 'Cab lights']];
+// Works out the dimensions from the size on the sidewall: 235/75R15 or 31x10.50R15. Other styles, such as E70-14, are kept as typed.
+function tireFacts(size) {
+  const s = String(size || '').toUpperCase().trim(); let width, side, rim;
+  const m = /^(?:P|LT|ST|T)?\s*(\d{3})\s*\/\s*(\d{2})\s*(?:Z?R|D|B|-)?F?\s*(\d{2}(?:\.5)?)(?!\d)/.exec(s), f = /^(?:LT)?\s*(\d{2}(?:\.\d{1,2})?)\s*[X×]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:R|D|B|-)\s*(\d{2}(?:\.5)?)(?!\d)/.exec(s);
+  if (m) { width = m[1] / 25.4; side = width * m[2] / 100; rim = Number(m[3]); }
+  else if (f) { width = Number(f[2]); rim = Number(f[3]); side = (f[1] - rim) / 2; }
+  if (!(side > 0) || rim < 8 || rim > 30) return '';
+  const n = x => Number(x.toFixed(1));
+  return `${n(side * 2 + rim)} in tall, ${n(width)} in wide, ${n(side)} in sidewall, ${rim} in wheel`;
+}
 const VEHICLE_LABELS = [
   ['year', 'Year'], ['make', 'Make'], ['model', 'Model'], ['submodel', 'Sub-model'], ['trim', 'Trim package'],
   ['body', 'Body style'], ['cab', 'Cab size'], ['bed', 'Bed length'], ['engine', 'Engine type'],
@@ -87,7 +99,8 @@ function buildReport(type, vehicles) {
     for (const v of vehicles) sections.push({
       heading: multi ? vehicleName(v) : 'Vehicle information', cols: [T('Detail', 50), T('Value')],
       rows: [['VIN', v.vin || ''], ['License plate', [v.plate, v.plateState].filter(Boolean).join(' · ')],
-        ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
+        ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]),
+        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
   };
   const ownerTable = () => sections.push({
     heading: 'Owner history', cols: [...vcol, T('Name'), T('Address'), T('Phone'), T('Email'), T('Purchased'), T('Sold'), T('Notes', 50)],

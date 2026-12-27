@@ -84,7 +84,7 @@ const DB = {
 const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
-    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto'],
+    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto', 'tireFront', 'tireRear', 'tireSpare', 'bulbHead', 'bulbTail', 'bulbFog', 'bulbAux', 'bulbCab'],
   part: ['vehicleId', 'name', 'number', 'barcode', 'category', 'status', 'priority', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],

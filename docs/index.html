@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-pquHEZkFHscoAHAIlLzIxkQeAOudELHpOIZjWjg+344=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-vEcB7FwiP/vZq7ej6ZcNeX6tm43pLrtpeuy9we6pscc=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -673,7 +673,7 @@ const DB = {
 const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
-    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto'],
+    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto', 'tireFront', 'tireRear', 'tireSpare', 'bulbHead', 'bulbTail', 'bulbFog', 'bulbAux', 'bulbCab'],
   part: ['vehicleId', 'name', 'number', 'barcode', 'category', 'status', 'priority', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
@@ -1042,6 +1042,18 @@ function niceDate(iso) {
 function vehicleName(v) { return v.nickname || [v.year, v.make, v.model].filter(Boolean).join(' ') || 'Unnamed vehicle'; }
 function vehicleLine(v) { return [v.year, v.make, v.model, v.submodel, v.trim].filter(Boolean).join(' '); }
 
+const TIRES = [['tireFront', 'Front tires'], ['tireRear', 'Rear tires'], ['tireSpare', 'Spare tire']];
+const BULBS = [['bulbHead', 'Headlights'], ['bulbTail', 'Tail lights'], ['bulbFog', 'Fog lights'], ['bulbAux', 'Auxiliary lights'], ['bulbCab', 'Cab lights']];
+// Works out the dimensions from the size on the sidewall: 235/75R15 or 31x10.50R15. Other styles, such as E70-14, are kept as typed.
+function tireFacts(size) {
+  const s = String(size || '').toUpperCase().trim(); let width, side, rim;
+  const m = /^(?:P|LT|ST|T)?\s*(\d{3})\s*\/\s*(\d{2})\s*(?:Z?R|D|B|-)?F?\s*(\d{2}(?:\.5)?)(?!\d)/.exec(s), f = /^(?:LT)?\s*(\d{2}(?:\.\d{1,2})?)\s*[X×]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:R|D|B|-)\s*(\d{2}(?:\.5)?)(?!\d)/.exec(s);
+  if (m) { width = m[1] / 25.4; side = width * m[2] / 100; rim = Number(m[3]); }
+  else if (f) { width = Number(f[2]); rim = Number(f[3]); side = (f[1] - rim) / 2; }
+  if (!(side > 0) || rim < 8 || rim > 30) return '';
+  const n = x => Number(x.toFixed(1));
+  return `${n(side * 2 + rim)} in tall, ${n(width)} in wide, ${n(side)} in sidewall, ${rim} in wheel`;
+}
 const VEHICLE_LABELS = [
   ['year', 'Year'], ['make', 'Make'], ['model', 'Model'], ['submodel', 'Sub-model'], ['trim', 'Trim package'],
   ['body', 'Body style'], ['cab', 'Cab size'], ['bed', 'Bed length'], ['engine', 'Engine type'],
@@ -1107,7 +1119,8 @@ function buildReport(type, vehicles) {
     for (const v of vehicles) sections.push({
       heading: multi ? vehicleName(v) : 'Vehicle information', cols: [T('Detail', 50), T('Value')],
       rows: [['VIN', v.vin || ''], ['License plate', [v.plate, v.plateState].filter(Boolean).join(' · ')],
-        ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
+        ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]),
+        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
   };
   const ownerTable = () => sections.push({
     heading: 'Owner history', cols: [...vcol, T('Name'), T('Address'), T('Phone'), T('Email'), T('Purchased'), T('Sold'), T('Notes', 50)],
@@ -1317,7 +1330,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.8.1', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '1.9.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1425,6 +1438,8 @@ const FORMS = {
     ['Build', [F('body', 'Body style', { list: ['Pickup', 'Coupe', 'Sedan', 'Convertible', 'Hardtop', 'Wagon', 'SUV', 'Van', 'Hatchback', 'Roadster'] }), F('cab', 'Cab size', { list: ['Regular cab', 'Extended cab', 'Quad cab', 'Crew cab', 'Mega cab', 'Not a truck'] }), F('bed', 'Bed length', { list: ['Short bed', 'Standard bed', 'Long bed'] }),
       F('engine', 'Engine type', { ph: '350 V8' }), F('transmission', 'Transmission', { list: ['Manual, 3-speed', 'Manual, 4-speed', 'Manual, 5-speed', 'Manual, 6-speed', 'Automatic'] }), F('drivetrain', 'Drivetrain', { list: ['RWD', 'FWD', 'AWD', '4x4'] }), F('fuel', 'Fuel', { list: ['Gasoline', 'Diesel', 'Electric', 'Hybrid', 'Propane'] }), F('odometer', 'Odometer'),
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
+    ['Tires', TIRES.map(([k, l]) => F(k, l, { caps: true, hint: 'tire', ph: k === 'tireFront' ? '235/75R15' : '' }))],
+    ['Light bulbs', BULBS.map(([k, l]) => F(k, l, { ph: { bulbHead: 'Low 9006, high 9005', bulbTail: '1157' }[k] }))],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
     F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
@@ -1492,8 +1507,8 @@ function openForm(type, rec, draft, preset) {
     i.value = draft ? draft.values[f.k] ?? '' : show(f, base);
     inputs[f.k] = i;
     const err = errs[f.k] = h('small.error', { id: id + '-e' });
-    const hint = f.hint === 'vin' && h('small.hint', vinHint(i.value));
-    if (hint) i.addEventListener('input', () => { hint.textContent = vinHint(i.value); });
+    const tell = { vin: vinHint, tire: tireFacts }[f.hint], hint = tell && h('small.hint', tell(i.value));
+    if (hint) i.addEventListener('input', () => { hint.textContent = tell(i.value); });
     const used = (t, k) => Vault.list(t).map(r => r[k]).filter(Boolean);
     const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'company' ? [...new Set(used('rental', 'company'))].sort() : f.list === 'invcat' ? [...new Set(['Audio and electronics', 'Lighting', 'Safety equipment', 'Towing and recovery', 'Accessories', 'Engine', 'Transmission', 'Brakes', 'Suspension', 'Electrical', 'Interior', 'Body', 'Wheels and tires', ...used('inventory', 'category')])] : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
     if (f.k === 'company') i.addEventListener('change', () => {
@@ -1566,6 +1581,13 @@ async function removeRecord(rec) {
 }
 
 // ---- Pages ----
+function wearSection(v) {
+  const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
+  const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
+    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
+  return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
+    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x)];
+}
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
 function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }
 function noVehicle() { return emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')); }
@@ -1588,6 +1610,7 @@ const PAGES = {
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
       missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      wearSection(v),
       paintSection(v),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),

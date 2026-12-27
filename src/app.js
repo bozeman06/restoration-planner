@@ -180,6 +180,8 @@ const FORMS = {
     ['Build', [F('body', 'Body style', { list: ['Pickup', 'Coupe', 'Sedan', 'Convertible', 'Hardtop', 'Wagon', 'SUV', 'Van', 'Hatchback', 'Roadster'] }), F('cab', 'Cab size', { list: ['Regular cab', 'Extended cab', 'Quad cab', 'Crew cab', 'Mega cab', 'Not a truck'] }), F('bed', 'Bed length', { list: ['Short bed', 'Standard bed', 'Long bed'] }),
       F('engine', 'Engine type', { ph: '350 V8' }), F('transmission', 'Transmission', { list: ['Manual, 3-speed', 'Manual, 4-speed', 'Manual, 5-speed', 'Manual, 6-speed', 'Automatic'] }), F('drivetrain', 'Drivetrain', { list: ['RWD', 'FWD', 'AWD', '4x4'] }), F('fuel', 'Fuel', { list: ['Gasoline', 'Diesel', 'Electric', 'Hybrid', 'Propane'] }), F('odometer', 'Odometer'),
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
+    ['Tires', TIRES.map(([k, l]) => F(k, l, { caps: true, hint: 'tire', ph: k === 'tireFront' ? '235/75R15' : '' }))],
+    ['Light bulbs', BULBS.map(([k, l]) => F(k, l, { ph: { bulbHead: 'Low 9006, high 9005', bulbTail: '1157' }[k] }))],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
     F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
@@ -247,8 +249,8 @@ function openForm(type, rec, draft, preset) {
     i.value = draft ? draft.values[f.k] ?? '' : show(f, base);
     inputs[f.k] = i;
     const err = errs[f.k] = h('small.error', { id: id + '-e' });
-    const hint = f.hint === 'vin' && h('small.hint', vinHint(i.value));
-    if (hint) i.addEventListener('input', () => { hint.textContent = vinHint(i.value); });
+    const tell = { vin: vinHint, tire: tireFacts }[f.hint], hint = tell && h('small.hint', tell(i.value));
+    if (hint) i.addEventListener('input', () => { hint.textContent = tell(i.value); });
     const used = (t, k) => Vault.list(t).map(r => r[k]).filter(Boolean);
     const opts = f.list === 'source' ? [...new Set(used('part', 'source'))].sort() : f.list === 'company' ? [...new Set(used('rental', 'company'))].sort() : f.list === 'invcat' ? [...new Set(['Audio and electronics', 'Lighting', 'Safety equipment', 'Towing and recovery', 'Accessories', 'Engine', 'Transmission', 'Brakes', 'Suspension', 'Electrical', 'Interior', 'Body', 'Wheels and tires', ...used('inventory', 'category')])] : f.list === 'topic' ? [...new Set([...used('video', 'topic'), ...used('part', 'category')])].sort() : f.list;
     if (f.k === 'company') i.addEventListener('change', () => {
@@ -321,6 +323,13 @@ async function removeRecord(rec) {
 }
 
 // ---- Pages ----
+function wearSection(v) {
+  const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
+  const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
+    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
+  return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
+    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x)];
+}
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
 function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }
 function noVehicle() { return emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')); }
@@ -343,6 +352,7 @@ const PAGES = {
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
       missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      wearSection(v),
       paintSection(v),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
