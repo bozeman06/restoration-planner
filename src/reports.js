@@ -37,6 +37,7 @@ const REPORTS = {
   parts: ['Parts list', 'Every part with quantity, price, source and link'],
   tobuy: ['Still to buy', 'Only the parts marked Needed'],
   rentals: ['Tool rentals', 'Tools to rent, with dates, costs and rental companies'],
+  priority: ['Parts by priority', 'What to buy next, most urgent first'],
   pricing: ['Pricing summary', 'Costs by category, set against your budget'],
   source: ['Cost by source', 'What you are spending at each supplier'],
   vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
@@ -58,9 +59,9 @@ function buildReport(type, vehicles) {
   const pad = multi ? [''] : [];
 
   const partsTable = (heading, list) => sections.push({
-    heading, cols: [...vcol, T('Part'), T('Part no.'), T('Category'), T('Status'), N('Qty'), M('Price each'), M('Total'), T('Source'), T('Link', 34), T('Notes', 34)],
-    rows: list.map(p => [...vval(p), p.name, p.number || '', p.category || '', p.status || 'Needed', p.qty ?? 1, p.price || 0, lineTotal(p), p.source || '', p.url || '', p.notes || '']),
-    foot: [...pad, 'Total', '', '', '', '', '', totals(list).all, '', '', ''], empty: 'No parts to show.'
+    heading, cols: [...vcol, T('Part'), T('Part no.'), T('Category'), T('Status'), { h: 'Priority', dot: true }, N('Qty'), M('Price each'), M('Total'), T('Source'), T('Link', 34), T('Notes', 34)],
+    rows: list.map(p => [...vval(p), p.name, p.number || '', p.category || '', p.status || 'Needed', priorityOf(p), p.qty ?? 1, p.price || 0, lineTotal(p), p.source || '', p.url || '', p.notes || '']),
+    foot: [...pad, 'Total', '', '', '', '', '', '', totals(list).all, '', '', ''], empty: 'No parts to show.'
   });
   const groupTable = (heading, label, key, none) => {
     const g = new Map();
@@ -70,6 +71,13 @@ function buildReport(type, vehicles) {
     sections.push({ heading, cols: [T(label), N('Parts listed'), M('Estimated'), M('Bought'), M('Still to buy')], rows,
       foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
   };
+  const priorityTable = () => {
+    const t = totals(parts), keys = [...Object.keys(PRIORITIES), ''].filter(k => k || parts.some(p => !priorityOf(p)));
+    sections.push({ heading: 'Cost by priority', cols: [{ h: 'Priority', dot: true }, N('Parts listed'), M('Estimated'), M('Bought'), M('Still to buy')],
+      rows: parts.length ? keys.map(k => { const l = parts.filter(p => priorityOf(p) === k), x = totals(l); return [priorityName(k), l.length, x.all, x.bought, x.left]; }) : [],
+      foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
+  };
+  const buyNext = () => parts.filter(p => !BOUGHT.has(p.status)).sort(byPriority);
   const budgetTable = () => sections.push({
     heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), ...(withRentals() ? [M('Tool rentals')] : []), M('Total'), M('Budget'), M('Budget left')],
     rows: vehicles.map(v => { const p = totals(Vault.list('part', v.id)).all, r = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, t = p + r;
@@ -107,7 +115,8 @@ function buildReport(type, vehicles) {
   });
 
   if (type === 'parts') partsTable('Parts list', parts);
-  if (type === 'tobuy') partsTable('Still to buy', parts.filter(p => !BOUGHT.has(p.status)));
+  if (type === 'tobuy') partsTable('Still to buy', buyNext());
+  if (type === 'priority') { priorityTable(); partsTable('Still to buy, most urgent first', buyNext()); }
   if (type === 'pricing') { budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category'); }
   if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
   if (type === 'vehicle') vehicleTable();
@@ -116,7 +125,7 @@ function buildReport(type, vehicles) {
   if (type === 'shops') shopTable();
   if (type === 'inventory') inventoryTable();
   if (type === 'videos') videoTable();
-  if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
+  if (type === 'full') { vehicleTable(); budgetTable(); priorityTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
     groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); rentalTable(); inventoryTable(); ownerTable(); videoTable(); }
 
   return { title: REPORTS[type][0], subject: type === 'shops' ? 'Shared contacts' : multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
@@ -176,6 +185,9 @@ function pdfText(s) {
 }
 // A PDF cell is one tap target, so it opens the first link it contains.
 const cellLink = (s, d) => { const v = s.rows[d.row.index][d.column.index]; return typeof v === 'string' ? findLinks(v).find(p => p.url)?.url : null; };
+const PAD = { top: 1.8, right: 1.8, bottom: 1.8, left: 1.8 };
+const DOTS = { Critical: [217, 38, 38], High: [245, 124, 0], Moderate: [246, 200, 0], Low: [46, 158, 79], Goals: [30, 111, 217] };
+const dotOf = (s, d) => d.section === 'body' && s.rows.length && s.cols[d.column.index].dot && DOTS[String(s.rows[d.row.index][d.column.index]).split(' (')[0]];
 function reportPDF(rep) {
   pdfLost = false;
   const wide = rep.sections.some(s => s.cols.length > 7);
@@ -196,8 +208,8 @@ function reportPDF(rep) {
       head: [s.cols.map(c => ({ content: c.h, styles: { halign: c.right ? 'right' : 'left' } }))],
       body: s.rows.length ? s.rows.map(r => conv(r, s.cols)) : [[{ content: s.empty || '', colSpan: s.cols.length }]],
       foot: s.foot && s.rows.length ? [conv(s.foot, s.cols).map((t, i) => ({ content: t, styles: { halign: s.cols[i].right ? 'right' : 'left' } }))] : undefined,
-      didParseCell: d => { if (d.section === 'body' && s.rows.length && cellLink(s, d)) d.cell.styles.textColor = [18, 89, 140]; },
-      didDrawCell: d => { const u = d.section === 'body' && s.rows.length && cellLink(s, d); if (u) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: u }); },
+      didParseCell: d => { if (dotOf(s, d)) d.cell.styles.cellPadding = { ...PAD, left: 5 }; if (d.section === 'body' && s.rows.length && cellLink(s, d)) d.cell.styles.textColor = [18, 89, 140]; },
+      didDrawCell: d => { const dot = dotOf(s, d); if (dot) doc.setFillColor(...dot).circle(d.cell.x + 2.8, d.cell.y + 3.2, 1.1, 'F'); const u = d.section === 'body' && s.rows.length && cellLink(s, d); if (u) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: u }); },
       showFoot: 'lastPage', rowPageBreak: 'avoid',
       styles: { fontSize: wide ? 8 : 9, cellPadding: 1.8, textColor: [30, 40, 38], overflow: 'linebreak', lineColor: [214, 221, 219] },
       bodyStyles: { lineWidth: { bottom: 0.2 } },

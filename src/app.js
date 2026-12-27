@@ -73,11 +73,18 @@ function icon(name) {
 
 // Filled in by build.mjs.
 const APP = { version: '__VERSION__', released: '__RELEASED__', maker: 'Bozeman Enterprises LLC' };
-const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
+const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
 const MAIN_TABS = new Set(['vehicle', 'parts', 'inventory', 'shops']);
 const STATUSES = ['Needed', 'Ordered', 'Received', 'Installed'];
+// Most urgent first. The colors are repeated in style.css, where a dot is drawn for each.
+const PRIORITIES = { Critical: 'Needed immediately', High: 'As soon as possible', Moderate: 'Sooner rather than later', Low: 'Plan in place', Goals: 'Long term' };
+const priorityOf = p => Object.hasOwn(PRIORITIES, p.priority || '') ? p.priority : '';
+const priorityName = k => k ? `${k} (${PRIORITIES[k]})` : 'No priority';
+const priorityDot = k => k && h('span.dot', { 'data-p': k, title: priorityName(k), 'aria-hidden': 'true' });
+// In the order to buy: by urgency, parts without one last, and in each level those not bought yet first.
+const byPriority = (a, b) => { const at = p => { const i = Object.keys(PRIORITIES).indexOf(priorityOf(p)); return i < 0 ? 9 : i; }, st = p => STATUSES.indexOf(p.status || 'Needed'); return at(a) - at(b) || st(a) - st(b) || a.name.localeCompare(b.name); };
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
 const vehicles = () => Vault.list('vehicle').sort(byName);
@@ -175,7 +182,7 @@ const FORMS = {
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
-    F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }),
+    F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
     F('category', 'Category', { list: ['Engine', 'Transmission', 'Drivetrain', 'Suspension', 'Brakes', 'Steering', 'Cooling', 'Fuel system', 'Exhaust', 'Electrical', 'Body', 'Paint', 'Glass', 'Interior', 'Wheels and tires', 'Hardware', 'Fluids'] }), F('number', 'Part number'), F('barcode', 'Barcode', { mode: 'text', ph: 'Filled in when you scan' }),
     F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   owner: { noun: 'owner', groups: [[null, [F('name', 'Name', { req: true, wide: true }), F('address', 'Address', { area: true, rows: 2 }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }),
@@ -234,7 +241,7 @@ function openForm(type, rec, draft, preset) {
     const id = 'f-' + f.k; let i;
     const common = { id, 'aria-describedby': id + '-e', placeholder: f.ph };
     if (f.area) i = h('textarea', { ...common, rows: f.rows || 3 });
-    else if (f.select) i = h('select', common, f.select.map(o => h('option', { value: o }, o || 'Not set')));
+    else if (f.select) i = h('select', common, f.select.map(o => h('option', { value: o }, f.names ? f.names(o) : o || 'Not set')));
     else i = h('input', { ...common, type: f.date ? 'date' : 'text', autocomplete: 'off', inputmode: f.money || f.num ? 'decimal' : f.url ? 'url' : f.mode,
       autocapitalize: f.caps ? 'characters' : f.url || f.mode ? 'none' : 'sentences', spellcheck: f.caps || f.url ? 'false' : null, list: f.list ? id + '-l' : null });
     i.value = draft ? draft.values[f.k] ?? '' : show(f, base);
@@ -351,19 +358,20 @@ const PAGES = {
     const add = () => openForm('part');
     const draw = () => {
       const q = UI.search.trim().toLowerCase();
-      const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) &&
+      const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) && (UI.priority === 'All' || priorityOf(p) === UI.priority) &&
         (!q || [p.name, p.number, p.barcode, p.category, p.source, p.notes].some(s => s && s.toLowerCase().includes(q))));
-      const cmp = { category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
+      const cmp = { priority: byPriority, category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
         cost: (a, b) => lineTotal(b) - lineTotal(a), newest: (a, b) => (b.created || 0) - (a.created || 0) }[UI.sort];
       list.sort(cmp);
       listBox.replaceChildren(!all.length ? emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add) : list.length ? h('ul.parts', list.map(p => {
         const url = safeUrl(p.url), st = p.status || 'Needed';
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
+        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
-          h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('div.pstate', h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+            h('select.status.prio', { 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
-      })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = 'All'; render(); } }, 'Show all parts')));
+      })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = UI.priority = 'All'; render(); } }, 'Show all parts')));
       const t = totals(list), some = list.length !== all.length, inc = withRentals() && rentals.length > 0;
       sumBox.hidden = !all.length && !rentals.length;
       sumBox.replaceChildren(h('div.grand', h('span', (some ? `Total for ${list.length} of ${all.length} parts` : inc || !rentals.length ? 'Estimated total' : 'Estimated total, without rentals') + (some && inc ? ' plus rentals' : '')), h('strong', money(t.all + (inc ? rentCost : 0)))),
@@ -371,9 +379,10 @@ const PAGES = {
     };
     draw();
     return [pageHead('Parts', h('button.plain', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
-      all.length > 0 && h('div.filters', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
+      all.length > 0 && h('div.filters.three', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
-        h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
+        h('select', { 'aria-label': 'Filter by priority', onchange: e => { UI.priority = e.target.value; draw(); } }, ['All', ...Object.keys(PRIORITIES), ''].map(k => h('option', { value: k, selected: k === UI.priority }, k === 'All' ? 'All priorities' : k || 'No priority'))),
+        h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['priority', 'By priority'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
       listBox, rentalSection(v, rentals, draw), sumBox];
   },
 
@@ -390,7 +399,7 @@ const PAGES = {
         h('p.hint', canShare ? 'Email opens your share menu with the file attached. ' : 'Email saves the file and opens a new message for you to attach it to. ', 'Exported files are not encrypted, so anyone who gets one can read it.'),
         h('div.preview', h('h2', rep.title), rep.subject && h('p.sub', rep.subject), rep.sections.map(s => [rep.sections.length > 1 && h('h3', s.heading),
           s.rows.length ? h('div.tablewrap', { tabindex: 0, role: 'region', 'aria-label': s.heading }, h('table', h('thead', h('tr', s.cols.map(c => h('th' + (c.right ? '.r' : ''), { scope: 'col' }, c.h)))),
-            h('tbody', s.rows.map(r => h('tr', r.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), s.cols[i].money ? cellText(s.cols[i], x) : rich(cellText(s.cols[i], x))))))),
+            h('tbody', s.rows.map(r => h('tr', r.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), s.cols[i].money ? cellText(s.cols[i], x) : s.cols[i].dot && x ? [priorityDot(x.split(' (')[0]), x] : rich(cellText(s.cols[i], x))))))),
             s.foot && h('tfoot', h('tr', s.foot.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), cellText(s.cols[i], x))))))) : h('p.hint', s.empty)]))))];
   },
 
@@ -736,7 +745,7 @@ Vault.onGone = async why => {
 };
 
 // ---- Shell ----
-async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(p); }
+async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = UI.priority = 'All'; render(); await commit(p); }
 function openMore() {
   openDialog(close => h('div.box.small.moremenu', h('h2', 'More pages'), TABS.filter(([k]) => !MAIN_TABS.has(k)).map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => { close(); go(k); } }, icon(k), h('span', l))),
     h('button.plain', { type: 'button', onclick: close }, 'Close')));

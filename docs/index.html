@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-/fqdb7Z5GGNiHqiB69wTCzsKU7j0YmBaqmuGaOwhmUw=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-kjuLV1N1lTbQItpC04AiBu7PkoUK3gi3UXVfRihE9u4=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -151,6 +151,11 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 .about .specs{margin:0}
 .scanview{position:relative;background:#000;border-radius:8px;overflow:hidden}.scanview video{display:block;width:100%;max-height:45vh;object-fit:cover}.scanline{position:absolute;inset:18% 8%;border:3px solid #fff;border-radius:10px;box-shadow:0 0 0 99rem #0005}
 .scannote{background:var(--soft);border-radius:6px;padding:.6rem .8rem;margin-bottom:.9rem;font-size:.95rem}
+.dot{display:inline-block;width:.75rem;height:.75rem;border-radius:50%;margin-right:.5rem;box-shadow:0 0 0 1px #0004;flex:none}.dot[data-p=Critical]{background:#d92626}.dot[data-p=High]{background:#f57c00}.dot[data-p=Moderate]{background:#f6c800}.dot[data-p=Low]{background:#2e9e4f}.dot[data-p=Goals]{background:#1e6fd9}
+.pstate{display:grid;gap:.35rem;justify-items:stretch}.status.prio{color:var(--ink);background:var(--soft);font-weight:500}td .dot{margin-right:.4rem}
+@media(max-width:719px){.filters.three select:last-child{grid-column:1/-1}}@media(min-width:720px){.filters.three{grid-template-columns:1fr auto auto auto}}
+@media(max-width:719px){.pagehead:has(.row button+button){flex-wrap:wrap}.pagehead:has(.row button+button) h1{flex-basis:100%}}
+@media(min-width:1000px){.parts li:has(>.pstate){grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 17rem 8rem}.pstate{grid-template-columns:1fr 1fr}}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -668,7 +673,7 @@ const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
     'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto'],
-  part: ['vehicleId', 'name', 'number', 'barcode', 'category', 'status', 'qty', 'price', 'source', 'url', 'notes', 'created'],
+  part: ['vehicleId', 'name', 'number', 'barcode', 'category', 'status', 'priority', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
   inventory: ['vehicleId', 'partId', 'name', 'category', 'brand', 'model', 'serial', 'location', 'installed', 'installer',
@@ -1045,6 +1050,7 @@ const REPORTS = {
   parts: ['Parts list', 'Every part with quantity, price, source and link'],
   tobuy: ['Still to buy', 'Only the parts marked Needed'],
   rentals: ['Tool rentals', 'Tools to rent, with dates, costs and rental companies'],
+  priority: ['Parts by priority', 'What to buy next, most urgent first'],
   pricing: ['Pricing summary', 'Costs by category, set against your budget'],
   source: ['Cost by source', 'What you are spending at each supplier'],
   vehicle: ['Vehicle information', 'Specs, VIN and license plate'],
@@ -1066,9 +1072,9 @@ function buildReport(type, vehicles) {
   const pad = multi ? [''] : [];
 
   const partsTable = (heading, list) => sections.push({
-    heading, cols: [...vcol, T('Part'), T('Part no.'), T('Category'), T('Status'), N('Qty'), M('Price each'), M('Total'), T('Source'), T('Link', 34), T('Notes', 34)],
-    rows: list.map(p => [...vval(p), p.name, p.number || '', p.category || '', p.status || 'Needed', p.qty ?? 1, p.price || 0, lineTotal(p), p.source || '', p.url || '', p.notes || '']),
-    foot: [...pad, 'Total', '', '', '', '', '', totals(list).all, '', '', ''], empty: 'No parts to show.'
+    heading, cols: [...vcol, T('Part'), T('Part no.'), T('Category'), T('Status'), { h: 'Priority', dot: true }, N('Qty'), M('Price each'), M('Total'), T('Source'), T('Link', 34), T('Notes', 34)],
+    rows: list.map(p => [...vval(p), p.name, p.number || '', p.category || '', p.status || 'Needed', priorityOf(p), p.qty ?? 1, p.price || 0, lineTotal(p), p.source || '', p.url || '', p.notes || '']),
+    foot: [...pad, 'Total', '', '', '', '', '', '', totals(list).all, '', '', ''], empty: 'No parts to show.'
   });
   const groupTable = (heading, label, key, none) => {
     const g = new Map();
@@ -1078,6 +1084,13 @@ function buildReport(type, vehicles) {
     sections.push({ heading, cols: [T(label), N('Parts listed'), M('Estimated'), M('Bought'), M('Still to buy')], rows,
       foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
   };
+  const priorityTable = () => {
+    const t = totals(parts), keys = [...Object.keys(PRIORITIES), ''].filter(k => k || parts.some(p => !priorityOf(p)));
+    sections.push({ heading: 'Cost by priority', cols: [{ h: 'Priority', dot: true }, N('Parts listed'), M('Estimated'), M('Bought'), M('Still to buy')],
+      rows: parts.length ? keys.map(k => { const l = parts.filter(p => priorityOf(p) === k), x = totals(l); return [priorityName(k), l.length, x.all, x.bought, x.left]; }) : [],
+      foot: ['Total', parts.length, t.all, t.bought, t.left], empty: 'No parts to show.' });
+  };
+  const buyNext = () => parts.filter(p => !BOUGHT.has(p.status)).sort(byPriority);
   const budgetTable = () => sections.push({
     heading: 'Project cost', cols: [T('Vehicle'), M('Purchase price'), M('Parts estimate'), ...(withRentals() ? [M('Tool rentals')] : []), M('Total'), M('Budget'), M('Budget left')],
     rows: vehicles.map(v => { const p = totals(Vault.list('part', v.id)).all, r = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, t = p + r;
@@ -1115,7 +1128,8 @@ function buildReport(type, vehicles) {
   });
 
   if (type === 'parts') partsTable('Parts list', parts);
-  if (type === 'tobuy') partsTable('Still to buy', parts.filter(p => !BOUGHT.has(p.status)));
+  if (type === 'tobuy') partsTable('Still to buy', buyNext());
+  if (type === 'priority') { priorityTable(); partsTable('Still to buy, most urgent first', buyNext()); }
   if (type === 'pricing') { budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category'); }
   if (type === 'source') groupTable('Cost by source', 'Source', 'source', 'No source');
   if (type === 'vehicle') vehicleTable();
@@ -1124,7 +1138,7 @@ function buildReport(type, vehicles) {
   if (type === 'shops') shopTable();
   if (type === 'inventory') inventoryTable();
   if (type === 'videos') videoTable();
-  if (type === 'full') { vehicleTable(); budgetTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
+  if (type === 'full') { vehicleTable(); budgetTable(); priorityTable(); groupTable('Parts by category', 'Category', 'category', 'No category');
     groupTable('Cost by source', 'Source', 'source', 'No source'); partsTable('Parts list', parts); rentalTable(); inventoryTable(); ownerTable(); videoTable(); }
 
   return { title: REPORTS[type][0], subject: type === 'shops' ? 'Shared contacts' : multi ? 'All vehicles' : vehicles[0] ? vehicleName(vehicles[0]) : '', sections };
@@ -1184,6 +1198,9 @@ function pdfText(s) {
 }
 // A PDF cell is one tap target, so it opens the first link it contains.
 const cellLink = (s, d) => { const v = s.rows[d.row.index][d.column.index]; return typeof v === 'string' ? findLinks(v).find(p => p.url)?.url : null; };
+const PAD = { top: 1.8, right: 1.8, bottom: 1.8, left: 1.8 };
+const DOTS = { Critical: [217, 38, 38], High: [245, 124, 0], Moderate: [246, 200, 0], Low: [46, 158, 79], Goals: [30, 111, 217] };
+const dotOf = (s, d) => d.section === 'body' && s.rows.length && s.cols[d.column.index].dot && DOTS[String(s.rows[d.row.index][d.column.index]).split(' (')[0]];
 function reportPDF(rep) {
   pdfLost = false;
   const wide = rep.sections.some(s => s.cols.length > 7);
@@ -1204,8 +1221,8 @@ function reportPDF(rep) {
       head: [s.cols.map(c => ({ content: c.h, styles: { halign: c.right ? 'right' : 'left' } }))],
       body: s.rows.length ? s.rows.map(r => conv(r, s.cols)) : [[{ content: s.empty || '', colSpan: s.cols.length }]],
       foot: s.foot && s.rows.length ? [conv(s.foot, s.cols).map((t, i) => ({ content: t, styles: { halign: s.cols[i].right ? 'right' : 'left' } }))] : undefined,
-      didParseCell: d => { if (d.section === 'body' && s.rows.length && cellLink(s, d)) d.cell.styles.textColor = [18, 89, 140]; },
-      didDrawCell: d => { const u = d.section === 'body' && s.rows.length && cellLink(s, d); if (u) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: u }); },
+      didParseCell: d => { if (dotOf(s, d)) d.cell.styles.cellPadding = { ...PAD, left: 5 }; if (d.section === 'body' && s.rows.length && cellLink(s, d)) d.cell.styles.textColor = [18, 89, 140]; },
+      didDrawCell: d => { const dot = dotOf(s, d); if (dot) doc.setFillColor(...dot).circle(d.cell.x + 2.8, d.cell.y + 3.2, 1.1, 'F'); const u = d.section === 'body' && s.rows.length && cellLink(s, d); if (u) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: u }); },
       showFoot: 'lastPage', rowPageBreak: 'avoid',
       styles: { fontSize: wide ? 8 : 9, cellPadding: 1.8, textColor: [30, 40, 38], overflow: 'linebreak', lineColor: [214, 221, 219] },
       bodyStyles: { lineWidth: { bottom: 0.2 } },
@@ -1293,12 +1310,19 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.7.0', released: '2026-12-26', maker: 'Bozeman Enterprises LLC' };
-const UI = { tab: 'vehicle', search: '', status: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
+const APP = { version: '1.8.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
+const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
 const MAIN_TABS = new Set(['vehicle', 'parts', 'inventory', 'shops']);
 const STATUSES = ['Needed', 'Ordered', 'Received', 'Installed'];
+// Most urgent first. The colors are repeated in style.css, where a dot is drawn for each.
+const PRIORITIES = { Critical: 'Needed immediately', High: 'As soon as possible', Moderate: 'Sooner rather than later', Low: 'Plan in place', Goals: 'Long term' };
+const priorityOf = p => Object.hasOwn(PRIORITIES, p.priority || '') ? p.priority : '';
+const priorityName = k => k ? `${k} (${PRIORITIES[k]})` : 'No priority';
+const priorityDot = k => k && h('span.dot', { 'data-p': k, title: priorityName(k), 'aria-hidden': 'true' });
+// In the order to buy: by urgency, parts without one last, and in each level those not bought yet first.
+const byPriority = (a, b) => { const at = p => { const i = Object.keys(PRIORITIES).indexOf(priorityOf(p)); return i < 0 ? 9 : i; }, st = p => STATUSES.indexOf(p.status || 'Needed'); return at(a) - at(b) || st(a) - st(b) || a.name.localeCompare(b.name); };
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
 const vehicles = () => Vault.list('vehicle').sort(byName);
@@ -1396,7 +1420,7 @@ const FORMS = {
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
-    F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }),
+    F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
     F('category', 'Category', { list: ['Engine', 'Transmission', 'Drivetrain', 'Suspension', 'Brakes', 'Steering', 'Cooling', 'Fuel system', 'Exhaust', 'Electrical', 'Body', 'Paint', 'Glass', 'Interior', 'Wheels and tires', 'Hardware', 'Fluids'] }), F('number', 'Part number'), F('barcode', 'Barcode', { mode: 'text', ph: 'Filled in when you scan' }),
     F('url', 'Web link', { url: true, wide: true, ph: 'https://' }), F('notes', 'Notes', { area: true })]]] },
   owner: { noun: 'owner', groups: [[null, [F('name', 'Name', { req: true, wide: true }), F('address', 'Address', { area: true, rows: 2 }), F('phone', 'Phone', { mode: 'tel' }), F('email', 'Email', { mode: 'email' }),
@@ -1455,7 +1479,7 @@ function openForm(type, rec, draft, preset) {
     const id = 'f-' + f.k; let i;
     const common = { id, 'aria-describedby': id + '-e', placeholder: f.ph };
     if (f.area) i = h('textarea', { ...common, rows: f.rows || 3 });
-    else if (f.select) i = h('select', common, f.select.map(o => h('option', { value: o }, o || 'Not set')));
+    else if (f.select) i = h('select', common, f.select.map(o => h('option', { value: o }, f.names ? f.names(o) : o || 'Not set')));
     else i = h('input', { ...common, type: f.date ? 'date' : 'text', autocomplete: 'off', inputmode: f.money || f.num ? 'decimal' : f.url ? 'url' : f.mode,
       autocapitalize: f.caps ? 'characters' : f.url || f.mode ? 'none' : 'sentences', spellcheck: f.caps || f.url ? 'false' : null, list: f.list ? id + '-l' : null });
     i.value = draft ? draft.values[f.k] ?? '' : show(f, base);
@@ -1572,19 +1596,20 @@ const PAGES = {
     const add = () => openForm('part');
     const draw = () => {
       const q = UI.search.trim().toLowerCase();
-      const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) &&
+      const list = all.filter(p => (UI.status === 'All' || (p.status || 'Needed') === UI.status) && (UI.priority === 'All' || priorityOf(p) === UI.priority) &&
         (!q || [p.name, p.number, p.barcode, p.category, p.source, p.notes].some(s => s && s.toLowerCase().includes(q))));
-      const cmp = { category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
+      const cmp = { priority: byPriority, category: (a, b) => (a.category || '~').localeCompare(b.category || '~') || a.name.localeCompare(b.name), name: (a, b) => a.name.localeCompare(b.name),
         cost: (a, b) => lineTotal(b) - lineTotal(a), newest: (a, b) => (b.created || 0) - (a.created || 0) }[UI.sort];
       list.sort(cmp);
       listBox.replaceChildren(!all.length ? emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add) : list.length ? h('ul.parts', list.map(p => {
         const url = safeUrl(p.url), st = p.status || 'Needed';
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
+        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
-          h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('div.pstate', h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+            h('select.status.prio', { 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
-      })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = 'All'; render(); } }, 'Show all parts')));
+      })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = UI.priority = 'All'; render(); } }, 'Show all parts')));
       const t = totals(list), some = list.length !== all.length, inc = withRentals() && rentals.length > 0;
       sumBox.hidden = !all.length && !rentals.length;
       sumBox.replaceChildren(h('div.grand', h('span', (some ? `Total for ${list.length} of ${all.length} parts` : inc || !rentals.length ? 'Estimated total' : 'Estimated total, without rentals') + (some && inc ? ' plus rentals' : '')), h('strong', money(t.all + (inc ? rentCost : 0)))),
@@ -1592,9 +1617,10 @@ const PAGES = {
     };
     draw();
     return [pageHead('Parts', h('button.plain', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
-      all.length > 0 && h('div.filters', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
+      all.length > 0 && h('div.filters.three', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
-        h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
+        h('select', { 'aria-label': 'Filter by priority', onchange: e => { UI.priority = e.target.value; draw(); } }, ['All', ...Object.keys(PRIORITIES), ''].map(k => h('option', { value: k, selected: k === UI.priority }, k === 'All' ? 'All priorities' : k || 'No priority'))),
+        h('select', { 'aria-label': 'Sort by', onchange: e => { UI.sort = e.target.value; draw(); } }, [['category', 'By category'], ['priority', 'By priority'], ['name', 'By name'], ['cost', 'Highest cost'], ['newest', 'Newest first']].map(([k, l]) => h('option', { value: k, selected: k === UI.sort }, l)))),
       listBox, rentalSection(v, rentals, draw), sumBox];
   },
 
@@ -1611,7 +1637,7 @@ const PAGES = {
         h('p.hint', canShare ? 'Email opens your share menu with the file attached. ' : 'Email saves the file and opens a new message for you to attach it to. ', 'Exported files are not encrypted, so anyone who gets one can read it.'),
         h('div.preview', h('h2', rep.title), rep.subject && h('p.sub', rep.subject), rep.sections.map(s => [rep.sections.length > 1 && h('h3', s.heading),
           s.rows.length ? h('div.tablewrap', { tabindex: 0, role: 'region', 'aria-label': s.heading }, h('table', h('thead', h('tr', s.cols.map(c => h('th' + (c.right ? '.r' : ''), { scope: 'col' }, c.h)))),
-            h('tbody', s.rows.map(r => h('tr', r.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), s.cols[i].money ? cellText(s.cols[i], x) : rich(cellText(s.cols[i], x))))))),
+            h('tbody', s.rows.map(r => h('tr', r.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), s.cols[i].money ? cellText(s.cols[i], x) : s.cols[i].dot && x ? [priorityDot(x.split(' (')[0]), x] : rich(cellText(s.cols[i], x))))))),
             s.foot && h('tfoot', h('tr', s.foot.map((x, i) => h('td' + (s.cols[i].right ? '.r' : ''), cellText(s.cols[i], x))))))) : h('p.hint', s.empty)]))))];
   },
 
@@ -1957,7 +1983,7 @@ Vault.onGone = async why => {
 };
 
 // ---- Shell ----
-async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = 'All'; render(); await commit(p); }
+async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = UI.priority = 'All'; render(); await commit(p); }
 function openMore() {
   openDialog(close => h('div.box.small.moremenu', h('h2', 'More pages'), TABS.filter(([k]) => !MAIN_TABS.has(k)).map(([k, l]) => h('button', { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => { close(); go(k); } }, icon(k), h('span', l))),
     h('button.plain', { type: 'button', onclick: close }, 'Close')));
