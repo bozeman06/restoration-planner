@@ -182,6 +182,8 @@ const FORMS = {
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
     ['Tires', TIRES.map(([k, l]) => F(k, l, { caps: true, hint: 'tire', ph: k === 'tireFront' ? '235/75R15' : '' }))],
     ['Light bulbs', BULBS.map(([k, l]) => F(k, l, { ph: { bulbHead: 'Low 9006, high 9005', bulbTail: '1157' }[k] }))],
+    ['Battery', BATTERY.map(([k, l, ph]) => F(k, l, { ph }))],
+    ['Fluids', FLUIDS.map(([k, l, ph]) => F(k, l, { ph }))],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
     F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
@@ -328,7 +330,9 @@ function wearSection(v) {
   const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
     any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
-    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x)];
+    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
+    part('Battery', BATTERY, 'Record the group size, cold cranking amps and terminal type, so the right battery is easy to buy.', x => x),
+    part('Fluids', FLUIDS, 'Record the type and amount of engine oil, differential fluid and the other fluids.', x => x)];
 }
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
 function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }

@@ -24,6 +24,9 @@ function vehicleLine(v) { return [v.year, v.make, v.model, v.submodel, v.trim].f
 
 const TIRES = [['tireFront', 'Front tires'], ['tireRear', 'Rear tires'], ['tireSpare', 'Spare tire']];
 const BULBS = [['bulbHead', 'Headlights'], ['bulbTail', 'Tail lights'], ['bulbFog', 'Fog lights'], ['bulbAux', 'Auxiliary lights'], ['bulbCab', 'Cab lights']];
+const BATTERY = [['batGroup', 'Group size', '78'], ['batVolts', 'Voltage', '12 V'], ['batCca', 'Cold cranking amps', '650'], ['batTerminals', 'Terminals', 'Side post'], ['batNotes', 'Brand or part number', '']];
+const FLUIDS = [['oilEngine', 'Engine oil', '10W-30, 5 quarts with filter'], ['oilFilter', 'Oil filter', 'Part number'], ['oilFrontDiff', 'Front differential', '80W-90, 5 pints'], ['oilRearDiff', 'Rear differential', '80W-90, 4 pints'],
+  ['oilTrans', 'Transmission', 'Type and amount'], ['oilTransfer', 'Transfer case', 'Type and amount'], ['fluidCoolant', 'Coolant', 'Type and amount'], ['fluidBrake', 'Brake fluid', 'DOT 3'], ['fluidSteering', 'Power steering', 'Type and amount']];
 // Works out the dimensions from the size on the sidewall: 235/75R15 or 31x10.50R15. Other styles, such as E70-14, are kept as typed.
 function tireFacts(size) {
   const s = String(size || '').toUpperCase().trim(); let width, side, rim;
@@ -100,7 +103,8 @@ function buildReport(type, vehicles) {
       heading: multi ? vehicleName(v) : 'Vehicle information', cols: [T('Detail', 50), T('Value')],
       rows: [['VIN', v.vin || ''], ['License plate', [v.plate, v.plateState].filter(Boolean).join(' · ')],
         ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]),
-        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
+        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]),
+        ...BATTERY.map(([k, l]) => [`Battery: ${l.toLowerCase()}`, v[k]]), ...FLUIDS.map(([k, l]) => [k === 'oilFilter' || k === 'oilEngine' || k.startsWith('fluid') ? l : `${l} fluid`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
   };
   const ownerTable = () => sections.push({
     heading: 'Owner history', cols: [...vcol, T('Name'), T('Address'), T('Phone'), T('Email'), T('Purchased'), T('Sold'), T('Notes', 50)],

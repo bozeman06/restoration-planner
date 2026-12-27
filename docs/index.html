@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-vEcB7FwiP/vZq7ej6ZcNeX6tm43pLrtpeuy9we6pscc=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-nBho2f+vEOADtmNO+f2v4RUgmV46TadloJPoac1aoYk=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -673,7 +673,8 @@ const DB = {
 const FIELDS = {
   vehicle: ['nickname', 'year', 'make', 'model', 'submodel', 'trim', 'body', 'cab', 'bed', 'engine', 'transmission',
     'drivetrain', 'fuel', 'color', 'paintCode', 'interior', 'odometer', 'plate', 'plateState', 'vin', 'status',
-    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto', 'tireFront', 'tireRear', 'tireSpare', 'bulbHead', 'bulbTail', 'bulbFog', 'bulbAux', 'bulbCab'],
+    'bought', 'cost', 'budget', 'notes', 'icon', 'paintPhoto', 'tireFront', 'tireRear', 'tireSpare', 'bulbHead', 'bulbTail', 'bulbFog', 'bulbAux', 'bulbCab',
+    'batGroup', 'batVolts', 'batCca', 'batTerminals', 'batNotes', 'oilEngine', 'oilFilter', 'oilFrontDiff', 'oilRearDiff', 'oilTrans', 'oilTransfer', 'fluidCoolant', 'fluidBrake', 'fluidSteering'],
   part: ['vehicleId', 'name', 'number', 'barcode', 'category', 'status', 'priority', 'qty', 'price', 'source', 'url', 'notes', 'created'],
   owner: ['vehicleId', 'name', 'address', 'phone', 'email', 'from', 'to', 'notes'],
   video: ['vehicleId', 'title', 'url', 'topic', 'notes', 'created'],
@@ -1044,6 +1045,9 @@ function vehicleLine(v) { return [v.year, v.make, v.model, v.submodel, v.trim].f
 
 const TIRES = [['tireFront', 'Front tires'], ['tireRear', 'Rear tires'], ['tireSpare', 'Spare tire']];
 const BULBS = [['bulbHead', 'Headlights'], ['bulbTail', 'Tail lights'], ['bulbFog', 'Fog lights'], ['bulbAux', 'Auxiliary lights'], ['bulbCab', 'Cab lights']];
+const BATTERY = [['batGroup', 'Group size', '78'], ['batVolts', 'Voltage', '12 V'], ['batCca', 'Cold cranking amps', '650'], ['batTerminals', 'Terminals', 'Side post'], ['batNotes', 'Brand or part number', '']];
+const FLUIDS = [['oilEngine', 'Engine oil', '10W-30, 5 quarts with filter'], ['oilFilter', 'Oil filter', 'Part number'], ['oilFrontDiff', 'Front differential', '80W-90, 5 pints'], ['oilRearDiff', 'Rear differential', '80W-90, 4 pints'],
+  ['oilTrans', 'Transmission', 'Type and amount'], ['oilTransfer', 'Transfer case', 'Type and amount'], ['fluidCoolant', 'Coolant', 'Type and amount'], ['fluidBrake', 'Brake fluid', 'DOT 3'], ['fluidSteering', 'Power steering', 'Type and amount']];
 // Works out the dimensions from the size on the sidewall: 235/75R15 or 31x10.50R15. Other styles, such as E70-14, are kept as typed.
 function tireFacts(size) {
   const s = String(size || '').toUpperCase().trim(); let width, side, rim;
@@ -1120,7 +1124,8 @@ function buildReport(type, vehicles) {
       heading: multi ? vehicleName(v) : 'Vehicle information', cols: [T('Detail', 50), T('Value')],
       rows: [['VIN', v.vin || ''], ['License plate', [v.plate, v.plateState].filter(Boolean).join(' · ')],
         ...VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]),
-        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
+        ...TIRES.map(([k, l]) => [l, v[k] && [v[k], tireFacts(v[k])].filter(Boolean).join('\n')]), ...BULBS.map(([k, l]) => [`${l.replace(/s$/, '')} bulb`, v[k]]),
+        ...BATTERY.map(([k, l]) => [`Battery: ${l.toLowerCase()}`, v[k]]), ...FLUIDS.map(([k, l]) => [k === 'oilFilter' || k === 'oilEngine' || k.startsWith('fluid') ? l : `${l} fluid`, v[k]]), ['Notes', v.notes || '']].filter(r => r[1]), empty: 'Nothing entered yet.' });
   };
   const ownerTable = () => sections.push({
     heading: 'Owner history', cols: [...vcol, T('Name'), T('Address'), T('Phone'), T('Email'), T('Purchased'), T('Sold'), T('Notes', 50)],
@@ -1330,7 +1335,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.9.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '1.10.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1440,6 +1445,8 @@ const FORMS = {
       F('color', 'Exterior color'), F('paintCode', 'Paint code'), F('interior', 'Interior color')]],
     ['Tires', TIRES.map(([k, l]) => F(k, l, { caps: true, hint: 'tire', ph: k === 'tireFront' ? '235/75R15' : '' }))],
     ['Light bulbs', BULBS.map(([k, l]) => F(k, l, { ph: { bulbHead: 'Low 9006, high 9005', bulbTail: '1157' }[k] }))],
+    ['Battery', BATTERY.map(([k, l, ph]) => F(k, l, { ph }))],
+    ['Fluids', FLUIDS.map(([k, l, ph]) => F(k, l, { ph }))],
     ['Project', [F('status', 'Project status', { select: ['', 'Planning', 'In progress', 'On hold', 'Finished'] }), F('bought', 'Purchased on', { date: true }), F('cost', 'Purchase price', { money: true }), F('budget', 'Parts budget', { money: true }), F('notes', 'Notes', { area: true })]]] },
   part: { noun: 'part', again: true, groups: [[null, [F('name', 'Part name', { req: true, wide: true }), F('qty', 'Quantity', { num: true }), F('price', 'Price each', { money: true }),
     F('source', 'Source', { list: 'source', ph: 'Store or seller' }), F('status', 'Status', { select: STATUSES }), F('priority', 'Priority', { select: ['', ...Object.keys(PRIORITIES)], names: priorityName }),
@@ -1586,7 +1593,9 @@ function wearSection(v) {
   const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
     any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
-    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x)];
+    part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
+    part('Battery', BATTERY, 'Record the group size, cold cranking amps and terminal type, so the right battery is easy to buy.', x => x),
+    part('Fluids', FLUIDS, 'Record the type and amount of engine oil, differential fluid and the other fluids.', x => x)];
 }
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
 function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }
