@@ -50,7 +50,7 @@ const Cloud = {
   download: (path) => Cloud.call('content', 'files/download', { path }),
   upload: (path, body, mode) => Cloud.call('content', 'files/upload', { path, mode, autorename: false, mute: true }, body),
 
-  stop() { clearTimeout(this.timer); this.timer = this.access = this.running = null; this.again = false; this.state = ''; },
+  stop() { clearTimeout(this.timer); this.timer = this.access = this.running = this.rev = null; this.again = false; this.state = ''; },
   soon() { if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.sync(); }, 2500); },
   flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.sync(); } },
 
@@ -92,9 +92,9 @@ const Cloud = {
       }
       if (!live()) return;
       if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } if (!live()) return; }
-      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.items.get(id); return !t || m.u > t.u; }) || theirs.stale || JSON.stringify(f.backup) !== JSON.stringify(ses.meta.backup);
-      if (!newer) break;
-      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText(ses)]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
+      const newer = !theirs || hasMore(Vault.items, theirs.items) || theirs.stale || JSON.stringify(f.backup) !== JSON.stringify(ses.meta.backup);
+      if (!newer) { this.rev = rev; break; }
+      try { const up = await this.upload(DATA_PATH, new Blob([await Vault.backupText(ses)]), rev ? { '.tag': 'update', update: rev } : 'add'); this.rev = (await up.json()).rev; break; }
       catch (e) { if (e.kind !== 'conflict' || n >= 4) throw e; } // Someone saved in between: pull again and merge.
     }
     if (pulled) { render(); if (opening) toast('Updated from Dropbox'); }
@@ -102,6 +102,13 @@ const Cloud = {
     if (!live()) return;
     this.say(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
     if (asked) toast('Synced with Dropbox');
+  },
+
+  // While the app stays open, look now and then whether another device saved something.
+  async poll() {
+    if (!this.on || document.hidden || this.running || this.timer || !this.rev || Date.now() - (this.polled || 0) < 15000) return;
+    this.polled = Date.now(); const ses = Vault.ses;
+    try { const r = await this.call('api', 'files/get_metadata', { path: DATA_PATH }), now = r && (await r.json()).rev; if (Vault.ses === ses && now !== this.rev) await this.sync(); } catch { /* offline or busy: the next look or change tries again */ }
   },
 
   // Every piece of an upload is its own encrypted Dropbox file, so nothing is sent twice.
@@ -185,3 +192,5 @@ const Cloud = {
   }
 };
 addEventListener('online', () => Cloud.sync());
+addEventListener('focus', () => Cloud.poll());
+setInterval(() => Cloud.poll(), 60000);

@@ -149,3 +149,4 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 @media(max-width:719px){.filters.three select:last-child{grid-column:1/-1}}@media(min-width:720px){.filters.three{grid-template-columns:1fr auto auto auto}}
 @media(max-width:719px){.pagehead:has(.row button+button){flex-wrap:wrap}.pagehead:has(.row button+button) h1{flex-basis:100%}}
 @media(min-width:1000px){.parts li:has(>.pstate){grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 17rem 8rem}.pstate{grid-template-columns:1fr 1fr}}
+.updatebar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--panel);border:2px solid var(--accent);border-radius:8px;padding:.7rem 1rem;margin-bottom:1rem;font-weight:600}

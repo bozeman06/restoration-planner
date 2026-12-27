@@ -1,9 +1,9 @@
 {
   "name": "restoration-planner",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "",
   "scripts": {
-    "test": "npm run build && TEST_BUILD=1 node build.mjs && node test/e2e.mjs && node test/media.mjs && node test/services.mjs && node test/cloud.mjs && node test/embed.mjs && node test/security.mjs && node test/paint.mjs && node test/scan.mjs",
+    "test": "npm run build && TEST_BUILD=1 node build.mjs && node test/e2e.mjs && node test/media.mjs && node test/services.mjs && node test/cloud.mjs && node test/embed.mjs && node test/security.mjs && node test/paint.mjs && node test/scan.mjs && node test/update.mjs",
     "build": "node build.mjs"
   },
   "keywords": [],

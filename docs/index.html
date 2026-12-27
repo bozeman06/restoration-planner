@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-kjuLV1N1lTbQItpC04AiBu7PkoUK3gi3UXVfRihE9u4=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-pquHEZkFHscoAHAIlLzIxkQeAOudELHpOIZjWjg+344=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -156,6 +156,7 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 @media(max-width:719px){.filters.three select:last-child{grid-column:1/-1}}@media(min-width:720px){.filters.three{grid-template-columns:1fr auto auto auto}}
 @media(max-width:719px){.pagehead:has(.row button+button){flex-wrap:wrap}.pagehead:has(.row button+button) h1{flex-basis:100%}}
 @media(min-width:1000px){.parts li:has(>.pstate){grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 17rem 8rem}.pstate{grid-template-columns:1fr 1fr}}
+.updatebar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--panel);border:2px solid var(--accent);border-radius:8px;padding:.7rem 1rem;margin-bottom:1rem;font-weight:600}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -718,11 +719,17 @@ function cleanItems(list, foreign) {
   return m;
 }
 // Newest edit of each record wins; deletions are records too, so they carry across devices.
+// Two copies of the same edit can still differ: an older version of the app leaves out fields it does not know.
+// Whichever copy has them fills in the other.
+const extraKeys = (a, b) => a.u === b.u && !a.del && !b.del ? Object.keys(a).filter(k => a[k] !== undefined && b[k] === undefined) : [];
+const hasMore = (mine, theirs) => [...mine].some(([id, m]) => { const t = theirs.get(id); return !t || m.u > t.u || extraKeys(m, t).length > 0; });
 function mergeItems(mine, theirs) {
   let changed = false;
   for (const [id, r] of theirs) {
     const m = mine.get(id);
-    if (!m || r.u > m.u) { mine.set(id, r); changed = true; }
+    if (!m || r.u > m.u) { mine.set(id, r); changed = true; continue; }
+    const more = extraKeys(r, m);
+    if (more.length) { mine.set(id, { ...m, ...Object.fromEntries(more.map(k => [k, r[k]])) }); changed = true; }
   }
   return changed;
 }
@@ -1310,7 +1317,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.8.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '1.8.1', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1692,7 +1699,8 @@ const PAGES = {
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
-      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))))];
+      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))),
+        location.protocol === 'file:' ? h('p.hint', 'This is a downloaded copy, which does not update itself. The web address always has the newest version.') : h('div.row', btn('Check for updates', () => Updates.check(true))))];
   }
 };
 
@@ -1982,6 +1990,36 @@ Vault.onGone = async why => {
   toast(why === 'erased' ? 'The data was erased in another window.' : 'The lock was changed in another window. Open the app again here.');
 };
 
+// ---- Updates ----
+// The app opens from its saved copy, so a new version arrives in the background while the old one is running.
+const Updates = {
+  ready: false, looked: 0,
+  start() {
+    const sw = navigator.serviceWorker; if (!sw || !location.protocol.startsWith('http')) return;
+    const had = !!sw.controller;
+    sw.addEventListener('controllerchange', () => {
+      if (!had || this.ready) return;
+      this.ready = true;
+      // Nothing is lost by switching while the lock screen shows, or before anything was touched.
+      if (!Vault.isOpen ? !openDialogs.size && !UI.draft && !document.querySelector('.gate input')?.value : Vault.meta.lock.mode === 'none' && !openDialogs.size && !UI.touched) location.reload(); else this.show();
+    });
+    sw.register('sw.js').then(() => this.check()).catch(() => {});
+    setInterval(() => this.check(), 1800000);
+  },
+  show() { if (this.ready && Vault.isOpen && !$('.updatebar')) $('#app main')?.prepend(h('div.updatebar', { role: 'status' }, h('span', 'A new version of the app is ready.'), h('button.primary', { type: 'button', onclick: () => location.reload() }, 'Update now'))); },
+  async check(asked) {
+    if (!asked && Date.now() - this.looked < 600000) return;
+    this.looked = Date.now();
+    try {
+      const reg = await navigator.serviceWorker.getRegistration(); if (!reg) throw new Error('not installed');
+      await reg.update();
+      if (!asked) return;
+      if (this.ready) { location.reload(); return; }
+      toast(reg.installing || reg.waiting ? 'A new version is downloading. It will show here when it is ready.' : `You have the newest version, ${APP.version}.`);
+    } catch (e) { if (asked) toast('Could not check. Connect to the internet and try again.'); else console.warn(e.message); }
+  }
+};
+
 // ---- Shell ----
 async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = UI.priority = 'All'; render(); await commit(p); }
 function openMore() {
@@ -2004,6 +2042,7 @@ function render() {
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);
+  Updates.show();
   if (oldMain) scrollTo(0, y);
   if (spot) [...$('#app').querySelectorAll(spot[0])].find(e => (e.getAttribute('aria-label') || e.textContent) === spot[1])?.focus({ preventScroll: true });
 }
@@ -2073,13 +2112,14 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && 
 for (const ev of ['copy', 'cut']) addEventListener(ev, e => { if (Vault.isOpen && !e.target.closest?.('input, textarea')) e.preventDefault(); }, true);
 
 // ---- Auto-lock and other windows ----
-for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { if (!expired()) UI.last = Date.now(); }, true);
+for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { UI.touched = true; if (!expired()) UI.last = Date.now(); }, true);
 function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() > (UI.hold || 0) && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
   // Keep the app switcher's picture of the screen blank when a lock is set.
   document.documentElement.classList.toggle('covered', document.hidden && Vault.isOpen && Vault.meta.lock.mode !== 'none');
   if (document.hidden) { Cloud.flush(); return; }
+  Updates.check();
   if (!Vault.isOpen) { catchUp().catch(console.error); return; }
   if (expired()) return lockNow();
   await catchUp().catch(console.error);
@@ -3097,7 +3137,7 @@ const Cloud = {
   download: (path) => Cloud.call('content', 'files/download', { path }),
   upload: (path, body, mode) => Cloud.call('content', 'files/upload', { path, mode, autorename: false, mute: true }, body),
 
-  stop() { clearTimeout(this.timer); this.timer = this.access = this.running = null; this.again = false; this.state = ''; },
+  stop() { clearTimeout(this.timer); this.timer = this.access = this.running = this.rev = null; this.again = false; this.state = ''; },
   soon() { if (!this.on) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.sync(); }, 2500); },
   flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.sync(); } },
 
@@ -3139,9 +3179,9 @@ const Cloud = {
       }
       if (!live()) return;
       if (!Vault.meta.backup) { if (!asked || !await newBackupPassword()) { this.say('Paused. Choose Sync now and set a backup password.'); return; } if (!live()) return; }
-      const newer = !theirs || [...Vault.items].some(([id, m]) => { const t = theirs.items.get(id); return !t || m.u > t.u; }) || theirs.stale || JSON.stringify(f.backup) !== JSON.stringify(ses.meta.backup);
-      if (!newer) break;
-      try { await this.upload(DATA_PATH, new Blob([await Vault.backupText(ses)]), rev ? { '.tag': 'update', update: rev } : 'add'); break; }
+      const newer = !theirs || hasMore(Vault.items, theirs.items) || theirs.stale || JSON.stringify(f.backup) !== JSON.stringify(ses.meta.backup);
+      if (!newer) { this.rev = rev; break; }
+      try { const up = await this.upload(DATA_PATH, new Blob([await Vault.backupText(ses)]), rev ? { '.tag': 'update', update: rev } : 'add'); this.rev = (await up.json()).rev; break; }
       catch (e) { if (e.kind !== 'conflict' || n >= 4) throw e; } // Someone saved in between: pull again and merge.
     }
     if (pulled) { render(); if (opening) toast('Updated from Dropbox'); }
@@ -3149,6 +3189,13 @@ const Cloud = {
     if (!live()) return;
     this.say(`Last synced at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
     if (asked) toast('Synced with Dropbox');
+  },
+
+  // While the app stays open, look now and then whether another device saved something.
+  async poll() {
+    if (!this.on || document.hidden || this.running || this.timer || !this.rev || Date.now() - (this.polled || 0) < 15000) return;
+    this.polled = Date.now(); const ses = Vault.ses;
+    try { const r = await this.call('api', 'files/get_metadata', { path: DATA_PATH }), now = r && (await r.json()).rev; if (Vault.ses === ses && now !== this.rev) await this.sync(); } catch { /* offline or busy: the next look or change tries again */ }
   },
 
   // Every piece of an upload is its own encrypted Dropbox file, so nothing is sent twice.
@@ -3232,13 +3279,13 @@ const Cloud = {
   }
 };
 addEventListener('online', () => Cloud.sync());
+addEventListener('focus', () => Cloud.poll());
+setInterval(() => Cloud.poll(), 60000);
 
 // Runs last, once every screen is defined.
 'use strict';
 applyTheme();
 boot();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-// After an update, the open window still runs the old code until it is reloaded.
-if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => toast('An update is ready.', 'Reload', () => location.reload()), { once: true });
+Updates.start();
 
 })();</script></body></html>

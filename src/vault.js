@@ -130,11 +130,17 @@ function cleanItems(list, foreign) {
   return m;
 }
 // Newest edit of each record wins; deletions are records too, so they carry across devices.
+// Two copies of the same edit can still differ: an older version of the app leaves out fields it does not know.
+// Whichever copy has them fills in the other.
+const extraKeys = (a, b) => a.u === b.u && !a.del && !b.del ? Object.keys(a).filter(k => a[k] !== undefined && b[k] === undefined) : [];
+const hasMore = (mine, theirs) => [...mine].some(([id, m]) => { const t = theirs.get(id); return !t || m.u > t.u || extraKeys(m, t).length > 0; });
 function mergeItems(mine, theirs) {
   let changed = false;
   for (const [id, r] of theirs) {
     const m = mine.get(id);
-    if (!m || r.u > m.u) { mine.set(id, r); changed = true; }
+    if (!m || r.u > m.u) { mine.set(id, r); changed = true; continue; }
+    const more = extraKeys(r, m);
+    if (more.length) { mine.set(id, { ...m, ...Object.fromEntries(more.map(k => [k, r[k]])) }); changed = true; }
   }
   return changed;
 }

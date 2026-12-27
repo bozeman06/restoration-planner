@@ -454,7 +454,8 @@ const PAGES = {
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
-      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))))];
+      h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))),
+        location.protocol === 'file:' ? h('p.hint', 'This is a downloaded copy, which does not update itself. The web address always has the newest version.') : h('div.row', btn('Check for updates', () => Updates.check(true))))];
   }
 };
 
@@ -744,6 +745,36 @@ Vault.onGone = async why => {
   toast(why === 'erased' ? 'The data was erased in another window.' : 'The lock was changed in another window. Open the app again here.');
 };
 
+// ---- Updates ----
+// The app opens from its saved copy, so a new version arrives in the background while the old one is running.
+const Updates = {
+  ready: false, looked: 0,
+  start() {
+    const sw = navigator.serviceWorker; if (!sw || !location.protocol.startsWith('http')) return;
+    const had = !!sw.controller;
+    sw.addEventListener('controllerchange', () => {
+      if (!had || this.ready) return;
+      this.ready = true;
+      // Nothing is lost by switching while the lock screen shows, or before anything was touched.
+      if (!Vault.isOpen ? !openDialogs.size && !UI.draft && !document.querySelector('.gate input')?.value : Vault.meta.lock.mode === 'none' && !openDialogs.size && !UI.touched) location.reload(); else this.show();
+    });
+    sw.register('sw.js').then(() => this.check()).catch(() => {});
+    setInterval(() => this.check(), 1800000);
+  },
+  show() { if (this.ready && Vault.isOpen && !$('.updatebar')) $('#app main')?.prepend(h('div.updatebar', { role: 'status' }, h('span', 'A new version of the app is ready.'), h('button.primary', { type: 'button', onclick: () => location.reload() }, 'Update now'))); },
+  async check(asked) {
+    if (!asked && Date.now() - this.looked < 600000) return;
+    this.looked = Date.now();
+    try {
+      const reg = await navigator.serviceWorker.getRegistration(); if (!reg) throw new Error('not installed');
+      await reg.update();
+      if (!asked) return;
+      if (this.ready) { location.reload(); return; }
+      toast(reg.installing || reg.waiting ? 'A new version is downloading. It will show here when it is ready.' : `You have the newest version, ${APP.version}.`);
+    } catch (e) { if (asked) toast('Could not check. Connect to the internet and try again.'); else console.warn(e.message); }
+  }
+};
+
 // ---- Shell ----
 async function pickVehicle(id) { const p = Vault.setPref('vehicle', id); UI.search = UI.vsearch = UI.isearch = ''; UI.status = UI.priority = 'All'; render(); await commit(p); }
 function openMore() {
@@ -766,6 +797,7 @@ function render() {
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);
+  Updates.show();
   if (oldMain) scrollTo(0, y);
   if (spot) [...$('#app').querySelectorAll(spot[0])].find(e => (e.getAttribute('aria-label') || e.textContent) === spot[1])?.focus({ preventScroll: true });
 }
@@ -835,13 +867,14 @@ addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.altKey && 
 for (const ev of ['copy', 'cut']) addEventListener(ev, e => { if (Vault.isOpen && !e.target.closest?.('input, textarea')) e.preventDefault(); }, true);
 
 // ---- Auto-lock and other windows ----
-for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { if (!expired()) UI.last = Date.now(); }, true);
+for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { UI.touched = true; if (!expired()) UI.last = Date.now(); }, true);
 function expired() { const m = Vault.prefs.autoLock; return Vault.isOpen && Vault.meta.lock.mode !== 'none' && m > 0 && Date.now() > (UI.hold || 0) && Date.now() - UI.last > m * 60000; }
 setInterval(() => { if (expired()) lockNow(); }, 5000);
 document.addEventListener('visibilitychange', async () => {
   // Keep the app switcher's picture of the screen blank when a lock is set.
   document.documentElement.classList.toggle('covered', document.hidden && Vault.isOpen && Vault.meta.lock.mode !== 'none');
   if (document.hidden) { Cloud.flush(); return; }
+  Updates.check();
   if (!Vault.isOpen) { catchUp().catch(console.error); return; }
   if (expired()) return lockNow();
   await catchUp().catch(console.error);
