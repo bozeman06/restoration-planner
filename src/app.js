@@ -95,7 +95,7 @@ function applyTheme() {
   let t = 'system'; try { t = localStorage.getItem('theme') || 'system'; } catch {}
   if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  $('meta[name=theme-color]').content = dark ? '#101615' : '#123f35';
+  $('meta[name=theme-color]').content = applyColor(appColor(), dark);
   return t;
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -453,7 +453,7 @@ const PAGES = {
     const btn = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return [pageHead('Settings'),
-      h('section.card', h('h2', 'Appearance'), seg('Appearance', theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], k => { try { localStorage.setItem('theme', k); } catch {} applyTheme(); }),
+      h('section.card', h('h2', 'Appearance'), seg('Appearance', theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], k => { try { localStorage.setItem('theme', k); } catch {} applyTheme(); }), colorPicker(),
         h('label.field.inline', h('span', 'Currency'), h('select', { onchange: async e => { await commit(Vault.setPref('currency', e.target.value)); render(); } }, ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'MXN'].map(c => h('option', { value: c, selected: c === Vault.prefs.currency }, c))))),
       h('section.card', h('h2', 'Security'), h('p', mode === 'none' ? 'Your data is encrypted, but anyone using this device can open the app. Add a PIN or password to stop that.' : `Your data is encrypted and opens only with your ${mode === 'pin' ? 'PIN' : 'password'}. It cannot be reset if you forget it.`),
         h('div.row', mode === 'none' ? btn('Set a PIN or password', changeLock, '.primary') : [btn('Lock now', lockNow, '.primary'), btn(`Change ${mode === 'pin' ? 'PIN' : 'password'}`, changeLock), btn('Turn off', turnOffLock)]),

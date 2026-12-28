@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-nBho2f+vEOADtmNO+f2v4RUgmV46TadloJPoac1aoYk=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-mJw7kkt6phGTfa/8Hm3M50qZwtDzrBkF5KAmxyMu+UQ=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,8 +36,8 @@ a{color:var(--accent);text-underline-offset:3px}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.75rem;padding:.5rem max(1rem,env(safe-area-inset-right)) .5rem max(1rem,env(safe-area-inset-left));padding-top:calc(.5rem + env(safe-area-inset-top));background:var(--top);color:var(--topink)}
 .top :focus-visible,nav :focus-visible{outline-color:currentColor;outline-offset:-3px}
 .brand{font:700 1.15rem var(--head);white-space:nowrap}
-.switch{display:flex;gap:.5rem;margin-left:auto;min-width:0}.switch select{background:transparent;border-color:#7f9b92;min-width:0;width:auto;max-width:18rem;text-overflow:ellipsis}.switch option{background:var(--panel);color:var(--ink)}
-.switch button{border-color:#7f9b92;white-space:nowrap}.lockbtn{padding:.4rem;min-width:44px;display:grid;place-items:center}.brand:nth-last-child(2){margin-right:auto}
+.switch{display:flex;gap:.5rem;margin-left:auto;min-width:0}.switch select{background:transparent;border-color:#7f9b92;border-color:color-mix(in srgb,currentColor 60%,transparent);min-width:0;width:auto;max-width:18rem;text-overflow:ellipsis}.switch option{background:var(--panel);color:var(--ink)}
+.switch button{border-color:#7f9b92;border-color:color-mix(in srgb,currentColor 60%,transparent);white-space:nowrap}.lockbtn{padding:.4rem;min-width:44px;display:grid;place-items:center}.brand:nth-last-child(2){margin-right:auto}
 #app.open{min-height:100dvh}
 nav{position:fixed;z-index:6;inset:auto 0 0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav button{flex:1;min-width:0;height:58px;padding:.3rem 0;letter-spacing:-.01em;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1rem;font-size:.7rem;color:var(--muted)}
@@ -130,7 +130,7 @@ dialog:has(>.viewer){width:100vw;height:100dvh;margin:0!important;max-width:none
 .rentals{background:var(--rent);border:1px solid var(--rentline);border-radius:10px;padding:1rem;margin:2.25rem 0 1rem}.rentals h2,.rentals .meta,.rentals .pnotes{color:var(--rentink)}.rentals .parts{background:none;border:0;border-top:1px solid var(--rentline);border-radius:0;margin-top:.8rem}.rentals .parts li{padding:.8rem 0}.rentals .parts li+li{border-color:var(--rentline)}
 .rentals a,.rentals .plain{color:var(--rentink)}.rentals .plain{border-color:currentColor}.rentals .status{background:none;border:1px solid var(--rentline);color:var(--rentink)}.late{display:block;color:var(--danger)}
 .switchrow{display:flex;align-items:center;gap:.7rem;min-height:44px;cursor:pointer;position:relative;width:fit-content}.switchrow input{position:absolute;z-index:1;opacity:0;width:52px;height:44px;margin:0;cursor:pointer}.track{width:52px;height:30px;border-radius:15px;background:var(--muted);position:relative;flex:none}.track::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .15s}
-:checked+.track{background:#12594a}:checked+.track::after{translate:22px 0}.switchrow :focus-visible+.track{outline:3px solid var(--accent);outline-offset:2px}
+:checked+.track{background:var(--accent)}:checked+.track::after{background:var(--on)}:checked+.track::after{translate:22px 0}.switchrow :focus-visible+.track{outline:3px solid var(--accent);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}.chips button{min-height:38px;padding:.2rem .75rem;border-color:var(--line);font-weight:500;font-size:.92rem}.chips [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
 .shops li{align-items:start}.parts.shops>li{grid-template-columns:auto minmax(0,1fr) auto}.parts .tagsrow{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem;padding:0;margin:.25rem 0 .4rem}.parts .tagsrow li{display:block;border:0;background:var(--soft);border-radius:5px;padding:.1rem .55rem;font-size:.88rem}
 .shops .iconbtn .vicon.big{width:56px;height:56px}.shops .iconbtn .vicon.big .icon{width:38px;height:38px;stroke-width:1.5}.iconbtn{border-radius:8px}
@@ -157,6 +157,8 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 @media(max-width:719px){.pagehead:has(.row button+button){flex-wrap:wrap}.pagehead:has(.row button+button) h1{flex-basis:100%}}
 @media(min-width:1000px){.parts li:has(>.pstate){grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 17rem 8rem}.pstate{grid-template-columns:1fr 1fr}}
 .updatebar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--panel);border:2px solid var(--accent);border-radius:8px;padding:.7rem 1rem;margin-bottom:1rem;font-weight:600}
+.card h3{margin:0 0 .5rem}.card .swatches+.hint{margin:.5rem 0 0}
+.card{grid-template-columns:minmax(0,1fr)}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -1261,6 +1263,64 @@ function reportPDF(rep) {
   return { blob: doc.output('blob'), lost: pdfLost };
 }
 
+// ---- App color ----
+// The person picks one color. Every other shade is worked out from it and moved lighter or darker until text on it is easy to read.
+const APP_COLORS = [['Green', ''], ['Teal', '#0b6e77'], ['Blue', '#1d5fbf'], ['Navy', '#1b2f57'], ['Purple', '#5b3a94'], ['Burgundy', '#6d1f32'], ['Red', '#b3202a'], ['Orange', '#d9641e'], ['Yellow', '#f2c230'], ['Brown', '#6b4a2f'], ['Gray', '#5c6670'], ['Black', '#1c1e21']];
+const isAppColor = c => /^#[0-9a-f]{6}$/i.test(c || '');
+const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+function toHSL(hex) {
+  const [r, g, b] = channels(hex), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;
+  if (!d) return [0, 0, l];
+  const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function fromHSL(h, s, l) {
+  const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+// WCAG contrast between two colors, from 1 (the same) to 21 (black on white).
+function contrast(a, b) {
+  const lum = hex => { const [r, g, b] = channels(hex).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function appPalette(color, dark) {
+  const [h, s, l] = toHSL(color), shade = (most, light) => fromHSL(h, Math.min(s, most), light);
+  // Starts at a lightness and moves it one way until the color stands out enough from all the backgrounds.
+  const readable = (most, from, step, need, on) => { let x = from; while (x > 0 && x < 1 && on.some(b => contrast(shade(most, x), b) < need)) x += step; return shade(most, Math.min(1, Math.max(0, x))); };
+  const p = dark
+    ? { bg: shade(0.35, 0.08), panel: shade(0.25, 0.125), soft: shade(0.28, 0.18), line: shade(0.2, 0.25), ink: shade(0.2, 0.92), top: shade(0.8, Math.min(l, 0.2)) }
+    : { bg: shade(0.4, 0.92), panel: '#ffffff', soft: shade(0.4, 0.875), line: shade(0.25, 0.8), ink: shade(0.25, 0.1), top: color.toLowerCase() };
+  const on = [p.bg, p.panel, p.soft];
+  p.muted = dark ? readable(0.14, 0.62, 0.01, 5, on) : readable(0.14, 0.38, -0.01, 5, on);
+  p.accent = dark ? readable(0.75, Math.max(l, 0.6), 0.01, 6, on) : readable(1, Math.min(l, 0.45), -0.01, 5, on);
+  p.on = dark ? shade(0.6, 0.08) : '#ffffff';
+  p.topink = contrast('#ffffff', p.top) >= 4.5 ? '#ffffff' : '#000000';
+  return p;
+}
+function appColor() { let c = ''; try { c = localStorage.getItem('color') || ''; } catch {} return isAppColor(c) ? c.toLowerCase() : ''; }
+function saveAppColor(c) { try { if (c) localStorage.setItem('color', c); else localStorage.removeItem('color'); } catch {} applyTheme(); }
+// Sets the shades on the page. With no color chosen, the stylesheet's own green stays.
+function applyColor(color, dark) {
+  const p = color ? appPalette(color, dark) : null;
+  for (const k of ['bg', 'panel', 'soft', 'line', 'ink', 'muted', 'accent', 'on', 'top', 'topink']) if (p) document.documentElement.style.setProperty('--' + k, p[k]); else document.documentElement.style.removeProperty('--' + k);
+  return p ? p.top : dark ? '#101615' : '#123f35';
+}
+function colorPicker() {
+  const now = () => appColor(), name = h('p.hint', { role: 'status' }), box = h('div.swatches', { role: 'group', 'aria-label': 'Main color' });
+  const own = h('input', { type: 'color', 'aria-label': 'Pick any main color' }), ownBox = h('label.ownpaint', own, h('span', 'Any color'));
+  const buttons = APP_COLORS.map(([label, c]) => h('button', { type: 'button', title: label, 'aria-label': label, onclick: () => { saveAppColor(c); show(); } }));
+  buttons.forEach((b, i) => { b.style.background = APP_COLORS[i][1] || '#123f35'; });
+  function show() {
+    const c = now(), i = APP_COLORS.findIndex(x => x[1] === c);
+    buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
+    ownBox.classList.toggle('on', i < 0); own.value = c || '#123f35';
+    name.textContent = i < 0 ? 'Your own color' : APP_COLORS[i][0] + (i ? '' : ' (original)');
+  }
+  own.addEventListener('input', () => { saveAppColor(own.value); show(); });
+  box.append(...buttons, ownBox); show();
+  return h('div', h('h3', 'Main color'), box, name, h('p.hint', 'Text and buttons adjust so they stay easy to read in light and dark. Each device keeps its own color.'));
+}
+
 // Screens and interaction.
 'use strict';
 const $ = s => document.querySelector(s);
@@ -1335,7 +1395,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.10.0', released: '2026-12-27', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '1.11.0', released: '2026-12-28', maker: 'Bozeman Enterprises LLC' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1358,7 +1418,7 @@ function applyTheme() {
   let t = 'system'; try { t = localStorage.getItem('theme') || 'system'; } catch {}
   if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  $('meta[name=theme-color]').content = dark ? '#101615' : '#123f35';
+  $('meta[name=theme-color]').content = applyColor(appColor(), dark);
   return t;
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
@@ -1716,7 +1776,7 @@ const PAGES = {
     const btn = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
     const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return [pageHead('Settings'),
-      h('section.card', h('h2', 'Appearance'), seg('Appearance', theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], k => { try { localStorage.setItem('theme', k); } catch {} applyTheme(); }),
+      h('section.card', h('h2', 'Appearance'), seg('Appearance', theme, [['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], k => { try { localStorage.setItem('theme', k); } catch {} applyTheme(); }), colorPicker(),
         h('label.field.inline', h('span', 'Currency'), h('select', { onchange: async e => { await commit(Vault.setPref('currency', e.target.value)); render(); } }, ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'NZD', 'MXN'].map(c => h('option', { value: c, selected: c === Vault.prefs.currency }, c))))),
       h('section.card', h('h2', 'Security'), h('p', mode === 'none' ? 'Your data is encrypted, but anyone using this device can open the app. Add a PIN or password to stop that.' : `Your data is encrypted and opens only with your ${mode === 'pin' ? 'PIN' : 'password'}. It cannot be reset if you forget it.`),
         h('div.row', mode === 'none' ? btn('Set a PIN or password', changeLock, '.primary') : [btn('Lock now', lockNow, '.primary'), btn(`Change ${mode === 'pin' ? 'PIN' : 'password'}`, changeLock), btn('Turn off', turnOffLock)]),
