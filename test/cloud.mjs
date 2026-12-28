@@ -1,5 +1,5 @@
 // Dropbox sync against a stand-in server that follows the documented API, plus the Windows synced file.
-import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
+import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
 const docs = path.resolve('test-build'), shots = path.resolve('shots'), fx = n => path.resolve('test/fixtures', n); fs.mkdirSync(shots, { recursive: true });
 let old = null;
 const srv = http.createServer((q, s) => { const f = path.join(docs, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f) || (old && q.url !== '/')) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(old || fs.readFileSync(f)); }).listen(0);

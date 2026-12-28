@@ -1,5 +1,5 @@
 // Paint colors: upload, mark the body, change color, keep it, and keep it private.
-import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict';
+import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert/strict';
 const srv = http.createServer((q, s) => { const f = path.join(path.resolve('test-build'), q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(fs.readFileSync(f)); }).listen(0);
 const url = `http://localhost:${srv.address().port}/`, b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 const page = async (o = {}) => { const c = await b.newContext({ acceptDownloads: true, locale: 'en-US', viewport: { width: 1280, height: 850 }, ...o }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => { process.exitCode = 1; console.log('FAIL page error', e.message); }); await p.goto(url); return p; };

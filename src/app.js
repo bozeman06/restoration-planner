@@ -72,7 +72,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '__VERSION__', released: '__RELEASED__', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '__VERSION__', released: '__RELEASED__', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -468,6 +468,7 @@ const PAGES = {
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
+      licenseCards(),
       h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))),
         location.protocol === 'file:' ? h('p.hint', 'This is a downloaded copy, which does not update itself. The web address always has the newest version.') : h('div.row', btn('Check for updates', () => Updates.check(true))))];
   }
@@ -836,6 +837,8 @@ async function boot() {
   if (!window.crypto?.subtle) { gate(h('div.box.small', h('h2', 'Open this over a secure address'), h('p', 'Encryption only works when the address starts with https. Ask whoever hosts the app for that link.'))); return; }
   try { rec = await Vault.stored(); }
   catch (e) { console.error(e); gate(h('div.box.small', h('h2', 'Storage is blocked'), h('p', 'This browser is not letting the app store data. Turn off private browsing, then reload.'))); return; }
+  let note = ''; try { note = await License.fromLink(); if (!await License.ready()) return licenseScreen(!!rec, note); } catch (e) { console.error(e); return licenseScreen(!!rec, 'Could not check the license on this device. Try again.'); }
+  if (note) toast(note);
   if (!rec) return welcome();
   if (rec.lock.mode === 'none') { try { await Vault.unlock(rec); return await entered(); } catch (e) { console.error(e); return cannotOpen(); } }
   unlockScreen(rec);
@@ -891,6 +894,7 @@ document.addEventListener('visibilitychange', async () => {
   Updates.check();
   if (!Vault.isOpen) { catchUp().catch(console.error); return; }
   if (expired()) return lockNow();
+  if (License.now && License.ended(License.now) && !openDialogs.size) { location.reload(); return; }
   await catchUp().catch(console.error);
   if (!Vault.isOpen) return;
   if (UI.linked) syncLinked(false);

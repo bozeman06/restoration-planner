@@ -2,12 +2,21 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'colors', 'app', 'media', 'paint', 'services', 'scan', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
+const app = ['vault', 'reports', 'colors', 'license', 'app', 'media', 'paint', 'services', 'scan', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
   .replace('__VERSION__', JSON.parse(r('package.json')).version).replace('__RELEASED__', new Date().toISOString().slice(0, 10)); // Raise the version in package.json with each release.
+// The published app trusts license keys signed by the creator key, whose public half is in src/license-public.json. The private half is never stored here.
+// Test builds trust a throwaway pair instead, so the tests need no real key.
+function testPair() {
+  const f = 'test-build/license-test-pair.json'; if (fs.existsSync(f)) return JSON.parse(r(f));
+  const pair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+  fs.mkdirSync('test-build', { recursive: true }); fs.writeFileSync(f, JSON.stringify(pair)); return pair;
+}
+const trusted = process.env.TEST_BUILD ? testPair() : JSON.parse(r('src/license-public.json'));
+const code = app.replace('__LICENSE_PUBLIC__', JSON.stringify({ x: trusted.x, y: trusted.y }));
 // The published app is sealed in a function so nothing in it can be reached from the page or the console.
-// Tests use a second build with the names left open.
-const out = process.env.TEST_BUILD ? 'test-build' : 'docs';
-const scripts = [lib, process.env.TEST_BUILD ? app : `(() => {\n${app}\n})();`].map(s => s.replace(/<\/script/gi, '<\\/script'));
+// Tests use test-build, with the names left open, and test-live, sealed like the published app.
+for (const out of process.env.TEST_BUILD ? ['test-build', 'test-live'] : ['docs']) {
+const scripts = [lib, out === 'test-build' ? code : `(() => {\n${code}\n})();`].map(s => s.replace(/<\/script/gi, '<\\/script'));
 const pdf = ['pdf', 'pdf.worker'].map(f => r(`node_modules/pdfjs-dist/legacy/build/${f}.min.mjs`).replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--'));
 const scan = r('node_modules/zxing-wasm/dist/iife/reader/index.js').replace(/\/\/# sourceMappingURL.*$/m, '').replace(/<\/script/gi, '<\\/script');
 const csp = ["default-src 'none'", "script-src " + [...scripts, ...pdf, scan].map(s => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`).join(' ') + " 'wasm-unsafe-eval'", // Lets the barcode reader run. It does not allow scripts made from text.
@@ -34,4 +43,5 @@ for (const [f, n] of [['icon-192', 192], ['icon-512', 512], ['apple-touch-icon',
   const p = await b.newPage({ viewport: { width: n, height: n } });
   await p.setContent(`<style>*{margin:0}svg{display:block;width:100vw}</style>${r('src/icon.svg')}`); await p.screenshot({ path: `${out}/${f}.png` }); await p.close();
 }
-await b.close(); console.log('built', (html.length / 1024 | 0) + ' KB');
+await b.close(); console.log('built', out, (html.length / 1024 | 0) + ' KB');
+}

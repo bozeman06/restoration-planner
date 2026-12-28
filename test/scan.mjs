@@ -1,8 +1,8 @@
 // Barcodes: scanner, camera, photo, and what each kind of code fills in.
-import { chromium } from 'playwright-core'; import { prepareZXingModule, writeBarcode } from 'zxing-wasm/writer'; import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
+import { chromium } from './license-key.mjs'; import { prepareZXingModule, writeBarcode } from 'zxing-wasm/writer'; import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
 prepareZXingModule({ overrides: { wasmBinary: fs.readFileSync('node_modules/zxing-wasm/dist/writer/zxing_writer.wasm').buffer } });
 const serve = dir => http.createServer((q, s) => { const f = path.join(path.resolve(dir), q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(fs.readFileSync(f)); }).listen(0);
-const open = serve('test-build'), real = serve('docs'), url = `http://localhost:${open.address().port}/`, realUrl = `http://localhost:${real.address().port}/`;
+const open = serve('test-build'), real = serve('test-live'), url = `http://localhost:${open.address().port}/`, realUrl = `http://localhost:${real.address().port}/`;
 const make = async (text, format, options) => { const w = await writeBarcode(text, { format, scale: 5, addQuietZones: true, ...(options && { options }) }); assert(!w.error, w.error); return w; };
 const png = async (...a) => { const w = await make(...a); return { name: 'code.png', mimeType: 'image/png', buffer: Buffer.from(await w.image.arrayBuffer()) }; };
 // A pretend camera: a short film of the code on a gray table.

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-mJw7kkt6phGTfa/8Hm3M50qZwtDzrBkF5KAmxyMu+UQ=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-/fz/VAaYFmcA/WIF7Q6iB1aCW3/KaRXKqVa3HSKK4EU=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -159,6 +159,7 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 .updatebar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between;background:var(--panel);border:2px solid var(--accent);border-radius:8px;padding:.7rem 1rem;margin-bottom:1rem;font-weight:600}
 .card h3{margin:0 0 .5rem}.card .swatches+.hint{margin:.5rem 0 0}
 .card{grid-template-columns:minmax(0,1fr)}
+.licensekey{font:600 .95rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all;background:var(--soft);border-radius:6px;padding:.7rem .8rem}.licenses li{display:flex;align-items:center;justify-content:space-between;gap:.75rem}.licenses li>div{min-width:0;overflow-wrap:anywhere}.licenses .meta{display:block}.licenses li button{flex:none}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -685,13 +686,15 @@ const FIELDS = {
   rental: ['vehicleId', 'name', 'status', 'company', 'contact', 'phone', 'email', 'address', 'url', 'pickup', 'due', 'cost', 'deposit', 'notes', 'created'],
   // Mechanics and towing companies are shared by every vehicle, so they carry no vehicleId.
   shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
+  // Keys the creator has made for other people.
+  license: ['name', 'key', 'issued', 'expires', 'created'],
   // An uploaded photo, video or PDF. A photo used for paint colors names its chosen color and a `mask` file. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created', 'maskId', 'paint']
 };
 const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'deposit', 'created', 'size', 'chunks', 'thumb']);
 
 const DAY = 86400000, KEEP_KEYS = 180 * DAY;
-const NEEDS_NAME = { part: 'name', owner: 'name', video: 'title', inventory: 'name', rental: 'name', shop: 'name', file: 'name' };
+const NEEDS_NAME = { part: 'name', owner: 'name', video: 'title', inventory: 'name', rental: 'name', shop: 'name', file: 'name', license: 'name' };
 const FILE_MIME = { image: /^image\/(jpeg|png|webp)$/, video: /^video\/[\w.+-]{1,40}$/, pdf: /^application\/pdf$/, mask: /^image\/png$/ };
 const validHeader = h => !!h && ['salt', 'iv', 'ct'].every(k => typeof h[k] === 'string' && h[k].length < 200) && h.iter >= 100000 && h.iter <= 5000000 && (h.at === undefined || Number.isFinite(h.at));
 
@@ -1321,6 +1324,118 @@ function colorPicker() {
   return h('div', h('h3', 'Main color'), box, name, h('p.hint', 'Text and buttons adjust so they stay easy to read in light and dark. Each device keeps its own color.'));
 }
 
+// ---- License keys ----
+// A license key is a short signed note: who it is for and when it ends. The app holds only the public half of the
+// signing pair, so it can check keys offline but nothing in it can make one. The creator key is the private half.
+// It is never part of this code. When it is entered, it is kept as a browser key that can sign but cannot be read back.
+const LICENSE_PUBLIC = {"x":"8SGWyqHjMd_lc1x1qA9elmZr3fdz8mMdbnyiJCH7XuY","y":"TswCUQE_KQyP7VtYxdfGXCbhysyQtUpDc1_3LHhmuUY"};
+const License = {
+  now: null, // { name, issued, expires, creator }, expires is '' when the key never ends
+  letters: '0123456789ABCDEFGHJKMNPQRSTVWXYZ',
+  algo: { name: 'ECDSA', namedCurve: 'P-256' }, sign: { name: 'ECDSA', hash: 'SHA-256' },
+  text(bytes) { let s = '', v = 0, n = 0; for (const b of bytes) { v = (v << 8 | b) & 0xffff; n += 8; while (n >= 5) { n -= 5; s += this.letters[v >> n & 31]; } } if (n) s += this.letters[v << (5 - n) & 31]; return s.match(/.{1,5}/g).join('-'); },
+  bytes(text) { const out = []; let v = 0, n = 0; for (const c of text.replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')) { const i = this.letters.indexOf(c); if (i < 0) return null; v = (v << 5 | i) & 0xffff; n += 5; if (n >= 8) { n -= 8; out.push(v >> n & 255); } } return new Uint8Array(out); },
+  day(iso) { return Math.round(Date.parse(iso + 'T00:00:00Z') / DAY); },
+  iso(n) { return new Date(n * DAY).toISOString().slice(0, 10); },
+  message(body) { const tag = new TextEncoder().encode('restoration-planner-license:'), m = new Uint8Array(tag.length + body.length); m.set(tag); m.set(body, tag.length); return m; },
+  publicKey() { return crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', ...LICENSE_PUBLIC }, this.algo, false, ['verify']); },
+  async check(body, sig) { return crypto.subtle.verify(this.sign, await this.publicKey(), sig, this.message(body)); },
+  // Finds a key in whatever was pasted: the key alone, a link, or a whole message.
+  find(text) { const m = /RP([KC])-([0-9A-Z]+(?:-[0-9A-Z]+)*)/.exec(String(text).toUpperCase()); return m && { creator: m[1] === 'C', code: m[2] }; },
+  async read(text) {
+    const f = this.find(text), all = f && !f.creator && this.bytes(f.code); if (!all || all.length < 76 || all.length > 240) return null;
+    const body = all.slice(0, -64); if (body[0] !== 1 || !await this.check(body, all.slice(-64))) return null;
+    const n = i => body[i] << 8 | body[i + 1];
+    return { creator: body[1] === 1, issued: this.iso(n(2)), expires: n(4) ? this.iso(n(4)) : '', name: new TextDecoder().decode(body.slice(10)) };
+  },
+  ended(l) { return !!l.expires && l.expires < today(); },
+  async make(signer, { name, expires = '', creator = false }) {
+    const who = new TextEncoder().encode(name), body = new Uint8Array(10 + who.length), a = this.day(today()), z = expires ? this.day(expires) : 0;
+    body.set([1, creator ? 1 : 0, a >> 8, a & 255, z >> 8, z & 255]); body.set(crypto.getRandomValues(new Uint8Array(4)), 6); body.set(who, 10);
+    const sig = new Uint8Array(await crypto.subtle.sign(this.sign, signer, this.message(body))), all = new Uint8Array(body.length + 64); all.set(body); all.set(sig, body.length);
+    return 'RPK-' + this.text(all);
+  },
+  // Turns the creator key into a signer, or returns null when it is not the real one.
+  async signer(text) {
+    const f = this.find(text), d = f?.creator && this.bytes(f.code); if (!d || d.length !== 32) return null;
+    try {
+      const s = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', ...LICENSE_PUBLIC, d: btoa(String.fromCharCode(...d)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }, this.algo, false, ['sign']);
+      const probe = new Uint8Array([0]); return await this.check(probe, await crypto.subtle.sign(this.sign, s, this.message(probe))) ? s : null;
+    } catch { return null; }
+  },
+  // Returns '' when the key is accepted, otherwise what to tell the person.
+  async activate(text) {
+    let key = String(text), lic, signer = null;
+    if (this.find(key)?.creator) { signer = await this.signer(key); if (signer) key = await this.make(signer, { name: APP.maker, creator: true }); }
+    lic = await this.read(key); if (!lic) return 'That license key is not right. Copy the whole key and paste it here.';
+    if (this.ended(lic)) return `That license key ended on ${niceDate(lic.expires)}. Ask for a new one.`;
+    try { if (signer) await DB.put('signer', signer); else if (!lic.creator) await DB.del('signer'); const f = this.find(key); localStorage.setItem('license', 'RPK-' + f.code); }
+    catch (e) { console.error(e); return 'Could not save the key on this device. Private browsing windows often block this.'; }
+    this.now = lic; return '';
+  },
+  async ready() {
+    let key = ''; try { key = localStorage.getItem('license') || ''; } catch {}
+    this.now = key ? await this.read(key) : null;
+    return !!this.now && !this.ended(this.now);
+  },
+  // An activation link carries the key after the #, which browsers never send to the web host.
+  async fromLink() {
+    const m = /^#license=(.+)$/.exec(location.hash); if (!m) return '';
+    history.replaceState(null, '', location.pathname + location.search);
+    if (await this.ready() && this.now.creator) return '';
+    return this.activate(m[1]);
+  }
+};
+addEventListener('hashchange', async () => { if (location.hash.startsWith('#license=') && UI.screen === 'license') await boot(); });
+
+function licenseForm({ title, text, note = '', cancel, done }) {
+  const i = h('input', { type: 'text', required: true, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'RPK-' }), err = h('p.error', { role: 'alert' }, note), b = h('button.primary', { type: 'submit' }, 'Activate');
+  return h('form.box.small', { onsubmit: async () => { b.disabled = true; try { err.textContent = await License.activate(i.value); if (!err.textContent) { i.value = ''; await done(); } } catch (e) { console.error(e); err.textContent = 'Could not check the key. Try again.'; } b.disabled = false; } },
+    h('h2', title), h('p', text), h('label.field', h('span', 'License key'), i), err, h('div.actions', cancel && h('button.plain', { type: 'button', onclick: cancel }, 'Cancel'), b));
+}
+function licenseScreen(hasData, note) {
+  UI.screen = 'license';
+  const over = License.now && License.ended(License.now);
+  gate(licenseForm({ title: over ? 'Your license has ended' : 'Enter your license key', note, done: boot,
+    text: (over ? `It ended on ${niceDate(License.now.expires)}. Enter a new key to go on. ` : 'Restoration Planner needs a license key to open. ') + (hasData ? 'Everything saved on this device is still here and opens again once the key is entered.' : '') }),
+    h('p.gatefoot', `License keys come from ${APP.maker}.`));
+}
+function changeLicense() { openDialog(close => licenseForm({ title: 'Change license key', text: 'The new key replaces the one on this device.', cancel: close, done: () => { close(); render(); toast('License key accepted'); } })); }
+
+// ---- Making keys (creator only) ----
+async function makeLicense() {
+  const signer = await DB.get('signer');
+  if (!signer) { toast('Enter your creator key again to make keys on this device.'); changeLicense(); return; }
+  if (!await authorize('make a license key')) return;
+  openDialog(close => {
+    const name = h('input', { type: 'text', required: true, maxlength: 40, autocomplete: 'off' }), err = h('p.error', { role: 'alert' }), b = h('button.primary', { type: 'submit' }, 'Make key');
+    const date = h('input', { type: 'date', min: today(), max: '2099-12-31', 'aria-label': 'Last day' }), dateRow = h('label.field', { hidden: true }, h('span', 'Last day'), date);
+    const len = h('select', { onchange: () => { dateRow.hidden = len.value !== 'date'; date.required = !dateRow.hidden; } }, [['0', 'Never ends'], ['30', '30 days'], ['365', '1 year'], ['date', 'Pick a last day']].map(([k, l]) => h('option', { value: k }, l)));
+    return h('form.box.small', { onsubmit: async () => {
+      const who = name.value.trim(); if (!who) { err.textContent = 'Enter who the key is for.'; return; }
+      const expires = len.value === 'date' ? date.value : len.value === '0' ? '' : License.iso(License.day(today()) + Number(len.value));
+      b.disabled = true;
+      try { const key = await License.make(signer, { name: who, expires }); if (await commit(Vault.put({ id: crypto.randomUUID(), t: 'license', name: who, key, issued: today(), expires, created: Date.now() }), 'License key made')) { close(); render(); showLicense({ name: who, key, expires }); return; } }
+      catch (e) { console.error(e); err.textContent = 'Could not make the key. Try again.'; }
+      b.disabled = false;
+    } }, h('h2', 'Make a license key'), h('label.field', h('span', 'Who is it for?'), name), h('label.field', h('span', 'How long does it last?'), len), dateRow, err,
+    h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Cancel'), b));
+  });
+}
+function showLicense(r) {
+  const link = (location.protocol === 'file:' ? APP.web : location.origin + location.pathname) + '#license=' + r.key;
+  openDialog(close => h('div.box.small', h('h2', `Key for ${r.name}`), h('p.sub', r.expires ? `Works through ${niceDate(r.expires)}` : 'Never ends'), h('p.licensekey', r.key),
+    h('p.hint', 'Send the key or the link. On iPhone, add the app to the Home Screen first and paste the key there.'),
+    h('div.actions', h('button.plain', { type: 'button', onclick: close }, 'Close'), h('button.plain', { type: 'button', onclick: () => copy(link, 'link') }, 'Copy link'), h('button.primary', { type: 'button', onclick: () => copy(r.key, 'key') }, 'Copy key'))));
+}
+function licenseCards() {
+  const l = License.now, made = Vault.list('license').sort((a, b) => (b.created || 0) - (a.created || 0)), btn = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
+  return [h('section.card', h('h2', 'License'), h('p', l.creator ? 'Creator license. It never ends and has no limits.' : `Licensed to ${l.name}. ${l.expires ? `Works through ${niceDate(l.expires)}.` : 'It never ends.'}`), h('div.row', btn('Change license key', changeLicense))),
+    l.creator && h('section.card.licenses', h('h2', 'Make license keys'), h('p', 'Only you see this. Make a key for each person who may use the app. A key cannot be canceled after you send it, so give it a last day if you are not sure.'),
+      made.length > 0 && h('ul.plainlist', made.map(r => h('li', h('div', h('strong', r.name), h('span.meta', `Made ${niceDate(r.issued)}. ${!r.expires ? 'Never ends' : r.expires < today() ? `Ended ${niceDate(r.expires)}` : `Works through ${niceDate(r.expires)}`}`)), btn('Show key', async () => { if (await authorize('show this key')) showLicense(r); })))),
+      h('div.row', btn('Make a key', makeLicense, '.primary')))];
+}
+
 // Screens and interaction.
 'use strict';
 const $ = s => document.querySelector(s);
@@ -1395,7 +1510,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.11.0', released: '2026-12-28', maker: 'Bozeman Enterprises LLC' };
+const APP = { version: '1.12.0', released: '2026-12-28', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1791,6 +1906,7 @@ const PAGES = {
       !installed && h('section.card', h('h2', 'Install on this device'), location.protocol === 'file:' ? h('p', 'You are running the app from a file, which works fully on this computer. To install it on a phone, open the web address where the app is hosted.')
         : [h('p', 'Installing gives you an icon, a full-screen window and offline use.'), h('ul.plainlist', h('li', h('strong', 'iPhone and iPad: '), 'in Safari, tap Share, then Add to Home Screen. Do this before you enter data, because the installed app keeps its own storage.'), h('li', h('strong', 'Android: '), 'in Chrome, open the menu, then Add to Home screen.'), h('li', h('strong', 'Windows: '), 'in Edge or Chrome, use the install icon in the address bar.'))]),
       h('section.card', h('h2', 'Erase'), h('p', 'Removes everything from this device. Backups in your cloud storage are not touched.'), h('div.row', btn('Erase all data', eraseAll, '.danger'))),
+      licenseCards(),
       h('section.card.about', h('h2', 'Application information'), h('dl.specs', [['Application', 'Restoration Planner'], ['Version', APP.version], ['Released', niceDate(APP.released)], ['Created by', APP.maker]].map(([k, x]) => h('div', h('dt', k), h('dd', x)))),
         location.protocol === 'file:' ? h('p.hint', 'This is a downloaded copy, which does not update itself. The web address always has the newest version.') : h('div.row', btn('Check for updates', () => Updates.check(true))))];
   }
@@ -2159,6 +2275,8 @@ async function boot() {
   if (!window.crypto?.subtle) { gate(h('div.box.small', h('h2', 'Open this over a secure address'), h('p', 'Encryption only works when the address starts with https. Ask whoever hosts the app for that link.'))); return; }
   try { rec = await Vault.stored(); }
   catch (e) { console.error(e); gate(h('div.box.small', h('h2', 'Storage is blocked'), h('p', 'This browser is not letting the app store data. Turn off private browsing, then reload.'))); return; }
+  let note = ''; try { note = await License.fromLink(); if (!await License.ready()) return licenseScreen(!!rec, note); } catch (e) { console.error(e); return licenseScreen(!!rec, 'Could not check the license on this device. Try again.'); }
+  if (note) toast(note);
   if (!rec) return welcome();
   if (rec.lock.mode === 'none') { try { await Vault.unlock(rec); return await entered(); } catch (e) { console.error(e); return cannotOpen(); } }
   unlockScreen(rec);
@@ -2214,6 +2332,7 @@ document.addEventListener('visibilitychange', async () => {
   Updates.check();
   if (!Vault.isOpen) { catchUp().catch(console.error); return; }
   if (expired()) return lockNow();
+  if (License.now && License.ended(License.now) && !openDialogs.size) { location.reload(); return; }
   await catchUp().catch(console.error);
   if (!Vault.isOpen) return;
   if (UI.linked) syncLinked(false);

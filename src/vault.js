@@ -94,13 +94,15 @@ const FIELDS = {
   rental: ['vehicleId', 'name', 'status', 'company', 'contact', 'phone', 'email', 'address', 'url', 'pickup', 'due', 'cost', 'deposit', 'notes', 'created'],
   // Mechanics and towing companies are shared by every vehicle, so they carry no vehicleId.
   shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
+  // Keys the creator has made for other people.
+  license: ['name', 'key', 'issued', 'expires', 'created'],
   // An uploaded photo, video or PDF. A photo used for paint colors names its chosen color and a `mask` file. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created', 'maskId', 'paint']
 };
 const NUMERIC = new Set(['qty', 'price', 'cost', 'budget', 'deposit', 'created', 'size', 'chunks', 'thumb']);
 
 const DAY = 86400000, KEEP_KEYS = 180 * DAY;
-const NEEDS_NAME = { part: 'name', owner: 'name', video: 'title', inventory: 'name', rental: 'name', shop: 'name', file: 'name' };
+const NEEDS_NAME = { part: 'name', owner: 'name', video: 'title', inventory: 'name', rental: 'name', shop: 'name', file: 'name', license: 'name' };
 const FILE_MIME = { image: /^image\/(jpeg|png|webp)$/, video: /^video\/[\w.+-]{1,40}$/, pdf: /^application\/pdf$/, mask: /^image\/png$/ };
 const validHeader = h => !!h && ['salt', 'iv', 'ct'].every(k => typeof h[k] === 'string' && h[k].length < 200) && h.iter >= 100000 && h.iter <= 5000000 && (h.at === undefined || Number.isFinite(h.at));
 

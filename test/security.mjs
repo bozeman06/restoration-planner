@@ -1,11 +1,11 @@
 // Attacks on the app: lock bypass, tampered backups, two windows at once, data leaving without the PIN.
-import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict';
+import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict';
 const serve = dir => http.createServer((q, s) => {
   const f = path.join(path.resolve(dir), q.url === '/' ? 'index.html' : path.basename(q.url));
   if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); }
   s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(fs.readFileSync(f));
 }).listen(0);
-const open = serve('test-build'), real = serve('docs'), url = `http://localhost:${open.address().port}/`, realUrl = `http://localhost:${real.address().port}/`;
+const open = serve('test-build'), real = serve('test-live'), url = `http://localhost:${open.address().port}/`, realUrl = `http://localhost:${real.address().port}/`;
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 const ctx = (o = {}) => b.newContext({ acceptDownloads: true, locale: 'en-US', viewport: { width: 1280, height: 850 }, ...o });
 const tab = async (c, u = url) => { const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => console.log('page error', e.message)); await p.goto(u); return p; };

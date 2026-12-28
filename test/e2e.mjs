@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core'; import http from 'node:http'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
+import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
 const dist = path.resolve('test-build'), shots = path.resolve('shots'); fs.mkdirSync(shots, { recursive: true });
 const types = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json' };
 const srv = http.createServer((q, s) => { const f = path.join(dist, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': types[f.split('.').pop()] }); s.end(fs.readFileSync(f)); }).listen(0);

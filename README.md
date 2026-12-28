@@ -35,6 +35,12 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - Parts, Scan a barcode: use a USB or Bluetooth scanner, the phone camera, a photo, or type the number. On the Parts page a scanner works without pressing anything.
 - Codes are read on the device (zxing-wasm, MIT). Store barcodes hold only a product number; the app remembers what you typed for it.
 
+## License keys
+- The app opens only with a license key. Keys are signed (ECDSA P-256) and checked on the device, with no server. `src/license-public.json` holds the public half.
+- The creator key is the private half. It is not in this repository and must never be added. Entering it in the app unlocks Settings, Make license keys.
+- Keys cannot be tied to one device or canceled after they are sent; give them a last day instead. To replace a leaked creator key, put a new pair in place, which ends every earlier key.
+- The check runs in the browser and this code is public, so a programmer could remove it from their own copy.
+
 ## Security
 - AES-256-GCM encryption. PIN, password and backup password go through PBKDF2-SHA-256 with 600,000 rounds.
 - With no PIN or password set, data is still encrypted, but anyone using that browser can open the app.
