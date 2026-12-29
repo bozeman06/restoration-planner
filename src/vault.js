@@ -96,6 +96,8 @@ const FIELDS = {
   shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
   // Keys the creator has made for other people.
   license: ['name', 'key', 'issued', 'expires', 'created'],
+  // One vehicle shared with someone (`role` out) or received from someone (in). `key` opens the files that go between them.
+  share: ['role', 'mode', 'vehicleId', 'key', 'pin', 'who', 'from', 'prefix', 'owners', 'files', 'sent', 'got', 'created'],
   // An uploaded photo, video or PDF. A photo used for paint colors names its chosen color and a `mask` file. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created', 'maskId', 'paint']
 };
@@ -113,7 +115,7 @@ function cleanRecord(r, foreign) {
   // In a foreign backup a time from the future would beat every later edit, so it loses to any real one instead.
   // Our own records keep their times: there it only means that this device's clock is behind.
   const o = { id: r.id, t: r.t, u: foreign && r.u > Date.now() + DAY ? 1 : r.u };
-  if (r.del) { o.del = true; return o; }
+  if (r.del) { o.del = true; if (typeof r.vehicleId === 'string' && /^[\w-]{8,64}$/.test(r.vehicleId)) o.vehicleId = r.vehicleId; return o; } // A deletion keeps its vehicle, so it can be passed on when that vehicle is shared.
   const known = Object.hasOwn(FIELDS, r.t) ? FIELDS[r.t] : [];
   // Fields and record types from a newer version are carried along untouched rather than dropped.
   for (const k of Object.keys(r)) {
@@ -328,7 +330,17 @@ const Vault = {
     await this.save({ lock: { kek, meta: { mode, ...meta } } });
   },
 
+  // The share a vehicle came from, or undefined for the person's own vehicles.
+  shareIn(vehicleId) { return vehicleId ? this.list('share', vehicleId).find(s => s.role === 'in') : undefined; },
+  readOnly(r) { return !!r && r.t !== 'share' && this.shareIn(r.t === 'vehicle' ? r.id : r.vehicleId)?.mode === 'read'; },
+  refuse: () => Promise.reject(new VaultGone('readonly')),
+  // Takes a shared vehicle and everything under it off this device.
+  forget(vehicleId) {
+    for (const r of [...this.items.values()]) if (!r.del && (r.id === vehicleId || r.vehicleId === vehicleId)) this.items.set(r.id, { id: r.id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true });
+    return this.save();
+  },
   put(rec) {
+    if (this.readOnly(rec) || this.readOnly(this.items.get(rec.id))) return this.refuse();
     const old = this.items.get(rec.id);
     this.items.set(rec.id, cleanRecord({ ...rec, u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
     return this.save();
@@ -338,13 +350,14 @@ const Vault = {
     const now = this.items.get(id);
     return now && !now.del ? this.put({ ...now, ...changes }) : Promise.resolve();
   },
-  putAll(recs) { for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
+  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
   remove(ids) {
+    if (ids.some(id => this.readOnly(this.items.get(id)))) return { gone: [], done: this.refuse() };
     const gone = [];
     for (const id of ids) {
       const r = this.items.get(id); if (!r || r.del) continue;
       gone.push(r);
-      this.items.set(id, { id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true });
+      this.items.set(id, { id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true, ...(r.vehicleId ? { vehicleId: r.vehicleId } : {}) });
     }
     return { gone, done: this.save() };
   },
@@ -375,6 +388,7 @@ const Vault = {
   },
   parseBackup(text) {
     let f; try { f = JSON.parse(text); } catch { f = null; }
+    if (f?.app === 'restoration-planner-share') throw new Error('That file is a shared vehicle. Open it on the Vehicle page.');
     if (!f || f.app !== 'restoration-planner' || !f.backup || !f.data) throw new Error('That file is not a Restoration Planner backup.');
     if (f.v !== 1) throw new Error('That backup was made by a newer version of the app. Update this app, then try again.');
     return f;
@@ -393,9 +407,13 @@ const Vault = {
     }
     return { blob: new Blob([JSON.stringify(head), '\n', ...parts], { type: 'text/plain' }), missing };
   },
-  async readBackup(file) {
+  async firstLine(file) {
     let cut = -1;
     for (let at = 0; at < file.size && cut < 0; at += 1048576) { const i = new Uint8Array(await file.slice(at, at + 1048576).arrayBuffer()).indexOf(10); if (i >= 0) cut = at + i; }
+    return cut;
+  },
+  async readBackup(file) {
+    const cut = await this.firstLine(file);
     const f = this.parseBackup(await file.slice(0, cut < 0 ? file.size : cut).text());
     if (f.files) { f.source = file; f.start = cut + 1; }
     return f;

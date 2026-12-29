@@ -51,6 +51,7 @@ async function fileKind(file) {
 
 // Encrypt and store the picked files. Returns the new records; problems are listed for the person.
 async function addFiles(files, allowed, extra) {
+  if (Vault.isOpen && current() && Vault.readOnly(current())) { toast('This shared vehicle is view only.'); return []; }
   if (!Vault.isOpen || !current()) { toast('The app locked before the files were added. Unlock it and choose them again.'); return []; }
   const added = [], problems = [], vehicleId = current().id;
   const { d, close } = openDialog(() => h('div.box.small', h('h2', 'Adding files'), h('p', { role: 'status' }, 'Encrypting…')), { onCancel: () => {} });
@@ -115,7 +116,7 @@ const mediaOf = v => Vault.list('file', v.id).filter(f => f.kind === 'image' || 
 
 function mediaSection(v) {
   const list = mediaOf(v);
-  return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
+  return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain.w', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
     list.length ? h('ul.media', list.map(f => h('li', h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)))))
       : h('p.hint', 'Keep before, during and after shots here. They are encrypted like everything else.'));
 }
@@ -133,10 +134,10 @@ function openMedia(v, id) {
     title.textContent = rec.caption || rec.name;
     const step = n => { id = list[(i + n + list.length) % list.length].id; show(); };
     bar.replaceChildren(...[list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(-1) }, 'Previous'), list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(1) }, 'Next'),
-      h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && Vault.isOpen && await commit(Vault.patch(rec.id, { caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
-      rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.patch(v.id, { icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
+      h('button.plain.w', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && Vault.isOpen && await commit(Vault.patch(rec.id, { caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
+      rec.kind === 'image' && isHere(rec) && h('button.plain.w', { type: 'button', onclick: async () => { try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.patch(v.id, { icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
       (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
-      h('button.plain.dangertext', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
+      h('button.plain.dangertext.w', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
     const wait = h('p.hint', { role: 'status' }, 'Opening…');
     body.replaceChildren(wait);
     try {
@@ -270,7 +271,7 @@ async function openManual(rec) {
   }
 }
 const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();
@@ -282,8 +283,8 @@ PAGES.inventory = () => {
     const all = ready.map((p, n) => ({ id: newId(), t: 'inventory', vehicleId: v.id, partId: p.id, name: p.name, category: p.category, model: p.number, source: p.source, url: p.url, notes: p.notes, created: Date.now() + n }));
     if (await commit(Vault.putAll(all), `${all.length} ${all.length === 1 ? 'part' : 'parts'} copied into the inventory`)) render();
   };
-  const hint = ready.length > 0 && h('p.hint', `${ready.length} ${ready.length === 1 ? 'part is' : 'parts are'} marked Installed in your parts list. `, h('button.link', { type: 'button', onclick: bring }, 'Copy into inventory'));
-  if (!items.length && !manuals.length) return [pageHead('Current inventory'), emptyState('Nothing recorded yet', `List the parts and equipment already on ${vehicleName(v)}, such as a radio or winch, and attach their PDF manuals.`, 'Add an item', add), h('p', h('button.link', { type: 'button', onclick: upload }, 'Or upload a manual first')), hint];
+  const hint = ready.length > 0 && h('p.hint.w', `${ready.length} ${ready.length === 1 ? 'part is' : 'parts are'} marked Installed in your parts list. `, h('button.link', { type: 'button', onclick: bring }, 'Copy into inventory'));
+  if (!items.length && !manuals.length) return [pageHead('Current inventory'), emptyState('Nothing recorded yet', `List the parts and equipment already on ${vehicleName(v)}, such as a radio or winch, and attach their PDF manuals.`, 'Add an item', add), h('p', h('button.link.w', { type: 'button', onclick: upload }, 'Or upload a manual first')), hint];
   const box = h('div'), draw = () => {
     const q = UI.isearch.trim().toLowerCase(), groups = new Map();
     for (const i of items) {
@@ -293,16 +294,16 @@ PAGES.inventory = () => {
     }
     box.replaceChildren(...(groups.size ? [...groups].map(([g, list]) => h('section', h('h2', g), h('ul.parts.inv', list.map(([i, mine]) => {
       const url = safeUrl(i.url), facts = [['Brand', i.brand], ['Model', i.model], ['Serial', i.serial], ['Location', i.location], ['Installed', niceDate(i.installed)], ['Installed by', i.installer], ['Warranty until', niceDate(i.warranty)], ['Source', i.source]].filter(f => f[1]);
-      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
+      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
         facts.length > 0 && h('dl.facts', facts.map(([l, x]) => h('div', h('dt', l), h('dd', rich(x))))),
         url && h('p.pnotes', linkTo(url, 'Open link')), i.notes && h('p.pnotes', rich(i.notes)),
-        h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));
+        h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link.w', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));
     })))) : items.length ? [h('p.hint', 'No items match.')] : []));
   };
   draw();
   const names = new Map(items.map(i => [i.id, i.name]));
-  return [pageHead('Current inventory', h('button.primary', { type: 'button', onclick: add }, 'Add an item')), hint,
+  return [pageHead('Current inventory', h('button.primary.w', { type: 'button', onclick: add }, 'Add an item')), hint,
     items.length > 5 || UI.isearch ? h('input', { type: 'search', placeholder: 'Search inventory', 'aria-label': 'Search inventory', value: UI.isearch, oninput: e => { UI.isearch = e.target.value; draw(); } }) : null, box,
-    h('section', h('div.sechead', h('h2', 'All manuals'), h('button.plain', { type: 'button', onclick: upload }, 'Upload a manual')),
+    h('section', h('div.sechead', h('h2', 'All manuals'), h('button.plain.w', { type: 'button', onclick: upload }, 'Upload a manual')),
       manuals.length ? h('ul.parts.allmanuals', manuals.map(m => manualRow(v, m, names.get(m.parentId) ? `For ${names.get(m.parentId)}` : 'Not linked'))) : h('p.hint', 'PDF manuals you upload appear here, whether or not they are linked to an item.'))];
 };

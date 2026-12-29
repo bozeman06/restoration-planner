@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import crypto from 'node:crypto'; import { chromium } from 'playwright-core';
 const r = f => fs.readFileSync(f, 'utf8');
 const lib = r('node_modules/jspdf/dist/jspdf.umd.min.js').replace(/\/\/# sourceMappingURL.*$/m, '') + '\n;' + r('node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js');
-const app = ['vault', 'reports', 'colors', 'license', 'app', 'media', 'paint', 'services', 'scan', 'cloud', 'start'].map(f => r(`src/${f}.js`)).join('\n')
+const app = ['vault', 'reports', 'colors', 'license', 'app', 'media', 'paint', 'services', 'scan', 'cloud', 'share', 'start'].map(f => r(`src/${f}.js`)).join('\n')
   .replace('__VERSION__', JSON.parse(r('package.json')).version).replace('__RELEASED__', new Date().toISOString().slice(0, 10)); // Raise the version in package.json with each release.
 // The published app trusts license keys signed by the creator key, whose public half is in src/license-public.json. The private half is never stored here.
 // Test builds trust a throwaway pair instead, so the tests need no real key.

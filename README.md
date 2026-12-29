@@ -35,6 +35,12 @@ If you started with the Windows file, use Settings, Save a backup, then Open a b
 - Parts, Scan a barcode: use a USB or Bluetooth scanner, the phone camera, a photo, or type the number. On the Parts page a scanner works without pressing anything.
 - Codes are read on the device (zxing-wasm, MIT). Store barcodes hold only a product number; the app remembers what you typed for it.
 
+## Sharing a vehicle
+- Vehicle page, Share: makes an encrypted file for one person, view only or view and edit, opened with a 12-digit PIN the app makes up. The other person uses Open a shared vehicle.
+- There is no server, so updates and the other person's changes travel as new files. The owner sees a list of changes and accepts them.
+- Received records get new ids, so a file cannot touch the person's own vehicles (`src/share.js`). The owner's app refuses changes from a view only share.
+- A copy that was sent cannot be taken back.
+
 ## License keys
 - The app opens only with a license key. Keys are signed (ECDSA P-256) and checked on the device, with no server. `src/license-public.json` holds the public half.
 - The creator key is the private half. It is not in this repository and must never be added. Entering it in the app unlocks Settings, Make license keys.

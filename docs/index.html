@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-/fz/VAaYFmcA/WIF7Q6iB1aCW3/KaRXKqVa3HSKK4EU=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-90BNjqn6EkbcwvPkQ0i/5v4S0lnbgCgYZf1lVcV5W9A=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -160,6 +160,11 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 .card h3{margin:0 0 .5rem}.card .swatches+.hint{margin:.5rem 0 0}
 .card{grid-template-columns:minmax(0,1fr)}
 .licensekey{font:600 .95rem/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all;background:var(--soft);border-radius:6px;padding:.7rem .8rem}.licenses li{display:flex;align-items:center;justify-content:space-between;gap:.75rem}.licenses li>div{min-width:0;overflow-wrap:anywhere}.licenses .meta{display:block}.licenses li button{flex:none}
+.ro .w{display:none!important}select:disabled,.ro .status{opacity:1;appearance:none;cursor:default}
+.garagehead{font-size:.95rem;margin:0 0 .5rem;color:var(--muted)}.garage.theirs button{border-color:var(--rec);border-style:dashed}.garage.theirs [aria-current]{border-style:solid}.garage small{display:block;font-weight:500;font-size:.8rem;color:var(--rec);text-align:left}
+.sharedbar{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center;justify-content:space-between;background:var(--recbg);border:2px solid var(--rec);border-radius:8px;padding:.7rem 1rem;margin-bottom:1.25rem}.sharedbar .meta{color:var(--ink)}.sharedtag{display:inline-block;background:var(--rec);color:var(--recbg);border-radius:4px;padding:.1rem .5rem;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}
+.sharing li{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between}.sharing .status{width:auto}.sharing .meta{display:block}.licensekey.pin{font-size:1.4rem;text-align:center;letter-spacing:.06em}.openshared{margin-top:1.75rem}.changes{max-height:40vh;overflow-y:auto}
+.fields+.picks{margin-top:1.25rem}.hint+.garagehead{margin-top:1rem}.sharing .hint{margin-top:.5rem}.changes{margin-top:.75rem}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -688,6 +693,8 @@ const FIELDS = {
   shop: ['kind', 'name', 'services', 'contact', 'phone', 'email', 'address', 'url', 'hours', 'icon', 'notes', 'created'],
   // Keys the creator has made for other people.
   license: ['name', 'key', 'issued', 'expires', 'created'],
+  // One vehicle shared with someone (`role` out) or received from someone (in). `key` opens the files that go between them.
+  share: ['role', 'mode', 'vehicleId', 'key', 'pin', 'who', 'from', 'prefix', 'owners', 'files', 'sent', 'got', 'created'],
   // An uploaded photo, video or PDF. A photo used for paint colors names its chosen color and a `mask` file. Its bytes are stored apart, encrypted with the key kept here in `fk`.
   file: ['vehicleId', 'parentId', 'kind', 'name', 'mime', 'size', 'chunks', 'thumb', 'fk', 'caption', 'created', 'maskId', 'paint']
 };
@@ -705,7 +712,7 @@ function cleanRecord(r, foreign) {
   // In a foreign backup a time from the future would beat every later edit, so it loses to any real one instead.
   // Our own records keep their times: there it only means that this device's clock is behind.
   const o = { id: r.id, t: r.t, u: foreign && r.u > Date.now() + DAY ? 1 : r.u };
-  if (r.del) { o.del = true; return o; }
+  if (r.del) { o.del = true; if (typeof r.vehicleId === 'string' && /^[\w-]{8,64}$/.test(r.vehicleId)) o.vehicleId = r.vehicleId; return o; } // A deletion keeps its vehicle, so it can be passed on when that vehicle is shared.
   const known = Object.hasOwn(FIELDS, r.t) ? FIELDS[r.t] : [];
   // Fields and record types from a newer version are carried along untouched rather than dropped.
   for (const k of Object.keys(r)) {
@@ -920,7 +927,17 @@ const Vault = {
     await this.save({ lock: { kek, meta: { mode, ...meta } } });
   },
 
+  // The share a vehicle came from, or undefined for the person's own vehicles.
+  shareIn(vehicleId) { return vehicleId ? this.list('share', vehicleId).find(s => s.role === 'in') : undefined; },
+  readOnly(r) { return !!r && r.t !== 'share' && this.shareIn(r.t === 'vehicle' ? r.id : r.vehicleId)?.mode === 'read'; },
+  refuse: () => Promise.reject(new VaultGone('readonly')),
+  // Takes a shared vehicle and everything under it off this device.
+  forget(vehicleId) {
+    for (const r of [...this.items.values()]) if (!r.del && (r.id === vehicleId || r.vehicleId === vehicleId)) this.items.set(r.id, { id: r.id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true });
+    return this.save();
+  },
   put(rec) {
+    if (this.readOnly(rec) || this.readOnly(this.items.get(rec.id))) return this.refuse();
     const old = this.items.get(rec.id);
     this.items.set(rec.id, cleanRecord({ ...rec, u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
     return this.save();
@@ -930,13 +947,14 @@ const Vault = {
     const now = this.items.get(id);
     return now && !now.del ? this.put({ ...now, ...changes }) : Promise.resolve();
   },
-  putAll(recs) { for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
+  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
   remove(ids) {
+    if (ids.some(id => this.readOnly(this.items.get(id)))) return { gone: [], done: this.refuse() };
     const gone = [];
     for (const id of ids) {
       const r = this.items.get(id); if (!r || r.del) continue;
       gone.push(r);
-      this.items.set(id, { id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true });
+      this.items.set(id, { id, t: r.t, u: Math.max(Date.now(), r.u + 1), del: true, ...(r.vehicleId ? { vehicleId: r.vehicleId } : {}) });
     }
     return { gone, done: this.save() };
   },
@@ -967,6 +985,7 @@ const Vault = {
   },
   parseBackup(text) {
     let f; try { f = JSON.parse(text); } catch { f = null; }
+    if (f?.app === 'restoration-planner-share') throw new Error('That file is a shared vehicle. Open it on the Vehicle page.');
     if (!f || f.app !== 'restoration-planner' || !f.backup || !f.data) throw new Error('That file is not a Restoration Planner backup.');
     if (f.v !== 1) throw new Error('That backup was made by a newer version of the app. Update this app, then try again.');
     return f;
@@ -985,9 +1004,13 @@ const Vault = {
     }
     return { blob: new Blob([JSON.stringify(head), '\n', ...parts], { type: 'text/plain' }), missing };
   },
-  async readBackup(file) {
+  async firstLine(file) {
     let cut = -1;
     for (let at = 0; at < file.size && cut < 0; at += 1048576) { const i = new Uint8Array(await file.slice(at, at + 1048576).arrayBuffer()).indexOf(10); if (i >= 0) cut = at + i; }
+    return cut;
+  },
+  async readBackup(file) {
+    const cut = await this.firstLine(file);
     const f = this.parseBackup(await file.slice(0, cut < 0 ? file.size : cut).text());
     if (f.files) { f.source = file; f.start = cut + 1; }
     return f;
@@ -1510,7 +1533,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.12.0', released: '2026-12-28', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
+const APP = { version: '1.13.0', released: '2026-12-29', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1525,8 +1548,10 @@ const priorityDot = k => k && h('span.dot', { 'data-p': k, title: priorityName(k
 const byPriority = (a, b) => { const at = p => { const i = Object.keys(PRIORITIES).indexOf(priorityOf(p)); return i < 0 ? 9 : i; }, st = p => STATUSES.indexOf(p.status || 'Needed'); return at(a) - at(b) || st(a) - st(b) || a.name.localeCompare(b.name); };
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
-const vehicles = () => Vault.list('vehicle').sort(byName);
-function current() { const l = vehicles(); return l.find(v => v.id === Vault.prefs.vehicle) || l[0] || null; }
+// The person's own vehicles. Ones that other people shared are kept apart.
+const vehicles = () => Vault.list('vehicle').filter(v => !Vault.shareIn(v.id)).sort(byName);
+const sharedVehicles = () => Vault.list('vehicle').filter(v => Vault.shareIn(v.id)).sort(byName);
+function current() { const l = [...vehicles(), ...sharedVehicles()]; return l.find(v => v.id === Vault.prefs.vehicle) || l[0] || null; }
 
 // ---- Theme (kept outside the vault so the lock screen can use it) ----
 function applyTheme() {
@@ -1552,6 +1577,7 @@ function toast(msg, action, fn) {
 async function commit(p, ok) {
   try { await p; if (ok) toast(ok); linkedSoon(); return true; }
   catch (e) {
+    if (e.why === 'readonly') { toast('This shared vehicle is view only.'); return false; }
     if (e.why) return false; // Another window locked or erased the vault; the lock screen explains.
     console.error(e);
     const msg = 'Could not save on this device. Storage may be full or blocked.';
@@ -1586,10 +1612,10 @@ function ask({ title, text, yes, danger, typed }) {
   });
 }
 // Ask for a secret. `check` returns an error string, or nothing when it is accepted.
-function askSecret({ title, text, label, confirm, yes, numeric, check }) {
+function askSecret({ title, text, label, confirm, yes, numeric, plain, check }) {
   return new Promise(res => {
     openDialog(close => {
-      const mk = () => h('input', { type: 'password', autocomplete: 'off', inputmode: numeric ? 'numeric' : null, required: true });
+      const mk = () => h('input', { type: plain ? 'text' : 'password', autocomplete: 'off', inputmode: numeric ? 'numeric' : null, required: true });
       const a = mk(), b = confirm && mk(), err = h('p.error', { role: 'alert' }), go = h('button.primary', { type: 'submit' }, yes);
       return h('form.box.small', { onsubmit: async e => {
         e.preventDefault(); err.textContent = '';
@@ -1675,7 +1701,8 @@ function vinHint(v) {
 // `scan` adds a line of help on top and says what "add next" should do instead of opening an empty form.
 function openForm(type, rec, draft, preset) {
   const scan = preset?.next ? preset : null; if (scan) preset = null;
-  const def = FORMS[type], isNew = !rec, inputs = {}, errs = {};
+  const def = FORMS[type], isNew = !rec, inputs = {}, errs = {}, fixed = type !== 'shop' && Vault.readOnly(rec || (type === 'vehicle' ? null : { t: type, vehicleId: draft?.vehicleId || current().id }));
+  if (fixed && isNew) { toast('This shared vehicle is view only.'); return; }
   const base = rec || { id: newId(), t: type, ...(type === 'vehicle' || type === 'shop' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'rental' ? { status: 'Planned', created: Date.now() } : type === 'shop' ? { kind: 'Mechanic', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}), ...preset };
   const show = (f, r) => f.money ? (r[f.k] == null ? '' : (r[f.k] / 100).toFixed(2)) : r[f.k] == null ? '' : String(r[f.k]);
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
@@ -1734,17 +1761,18 @@ function openForm(type, rec, draft, preset) {
     if (again && scan) scan.next(); else if (again) openForm(type, null, null, preset);
   };
   const cancel = async close => {
-    if (JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
+    if (!fixed && JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
     UI.form = null; close();
   };
   const { d } = openDialog(close => h('form.box', { novalidate: true, onsubmit: e => { e.preventDefault(); save(close); } },
-    h('header', h('h2', isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
+    h('header', h('h2', fixed ? def.noun[0].toUpperCase() + def.noun.slice(1) : isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
     h('div.scroll', scan && h('p.scannote', scan.note), def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
     h('p.error.formerr', { role: 'alert' }), h('div.actions',
-      !isNew && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); removeRecord(rec); } }, 'Delete'),
-      h('button.plain', { type: 'button', onclick: () => cancel(close) }, 'Cancel'),
+      !isNew && !fixed && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); type === 'vehicle' && Vault.shareIn(rec.id) ? leaveShared(rec, Vault.shareIn(rec.id)) : removeRecord(rec); } }, 'Delete'),
+      h('button.plain', { type: 'button', onclick: () => cancel(close) }, fixed ? 'Close' : 'Cancel'),
       isNew && def.again && h('button.plain', { type: 'button', onclick: () => save(close, true) }, scan ? 'Save, scan next' : 'Save, add next'),
-      h('button.primary', { type: 'submit' }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
+      h('button.primary', { type: 'submit', disabled: fixed, hidden: fixed }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
+  if (fixed) { for (const i of d.querySelectorAll('input, select, textarea, .chips button')) { i.disabled = true; i.removeAttribute('placeholder'); } return; }
   UI.form = { snapshot: () => JSON.stringify(read()) === start() ? null : { type, id: rec ? rec.id : null, vehicleId: base.vehicleId, values: read() } };
   if (isNew) d.querySelector('input').focus();
 }
@@ -1752,7 +1780,7 @@ function openForm(type, rec, draft, preset) {
 async function removeRecord(rec) {
   let ids = [rec.id], label = `${rec.caption || rec.name || rec.title || 'Item'} deleted`;
   if (rec.t === 'vehicle') {
-    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id)];
+    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id), ...Vault.list('share', rec.id)];
     if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('rental', rec.id).length} tool rentals, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).filter(f => f.kind !== 'mask').length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
     ids = ids.concat(kids.map(k => k.id)); label = `${vehicleName(rec)} deleted`;
   }
@@ -1765,7 +1793,7 @@ async function removeRecord(rec) {
 // ---- Pages ----
 function wearSection(v) {
   const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
-  const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
+  const part = (title, list, none, value) => Vault.readOnly(v) && !any(list) ? null : h('section', h('div.sechead', h('h2', title), h('button.plain.w', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
     any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
     part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
@@ -1773,8 +1801,8 @@ function wearSection(v) {
     part('Fluids', FLUIDS, 'Record the type and amount of engine oil, differential fluid and the other fluids.', x => x)];
 }
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
-function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }
-function noVehicle() { return emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')); }
+function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary.w', { type: 'button', onclick: fn }, btn)); }
+function noVehicle() { return [emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')), openSharedLink()]; }
 const linkTo = (url, ...kids) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, kids);
 const rich = text => findLinks(text || '').map(p => p.url ? linkTo(p.url, p.text) : p.text);
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast(`Could not copy. The ${what} is ${text}`); } }
@@ -1787,20 +1815,24 @@ const PAGES = {
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
     const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
     const missing = specs.filter(s => !s[1]).length;
-    const all = vehicles();
-    return [all.length > 1 && h('ul.garage', { 'aria-label': 'Your vehicles' }, all.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x)))))),
-      h('div.pagehead', h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('button.primary', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit')),
+    const all = vehicles(), theirs = sharedVehicles(), mine = !Vault.shareIn(v.id);
+    const garage = (label, list, cls = '') => h('ul.garage' + cls, { 'aria-label': label }, list.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x), cls && h('small', `Shared by ${Vault.shareIn(x.id).from}`))))));
+    return [(all.length > 1 || theirs.length > 0) && [theirs.length > 0 && h('h2.garagehead', 'Your vehicles'), all.length ? garage('Your vehicles', all) : h('p.hint', 'None yet.'), theirs.length > 0 && [h('h2.garagehead', 'Shared with you'), garage('Shared with you', theirs, '.theirs')]],
+      sharedBar(v),
+      h('div.pagehead', Vault.readOnly(v) ? vehicleIcon(v, '.big') : h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('div.row', mine && h('button.plain', { type: 'button', onclick: () => shareVehicle(v) }, 'Share'), h('button.primary.w', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit'))),
       line && line !== vehicleName(v) && h('p.sub', line),
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
-      missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      missing > 0 && h('p.hint.w', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      mine && shareSection(v),
       wearSection(v),
       paintSection(v),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
       h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
         v.budget != null && (v.budget >= est ? `, ${money(v.budget - est)} left in budget` : `, ${money(est - v.budget)} over budget`), '. ',
-        h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list')))];
+        h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list'))),
+      openSharedLink()];
   },
 
   parts() {
@@ -1819,8 +1851,8 @@ const PAGES = {
         const url = safeUrl(p.url), st = p.status || 'Needed';
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
-          h('div.pstate', h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
-            h('select.status.prio', { 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
+          h('div.pstate', h('select.status', { disabled: Vault.readOnly(p), 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+            h('select.status.prio', { disabled: Vault.readOnly(p), 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
       })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = UI.priority = 'All'; render(); } }, 'Show all parts')));
@@ -1830,7 +1862,7 @@ const PAGES = {
         h('div', h('span', 'Bought'), h('strong', money(t.bought))), h('div', h('span', 'Still to buy'), h('strong', money(t.left))), inc ? h('div', h('span', 'Tool rentals'), h('strong', money(rentCost))) : '');
     };
     draw();
-    return [pageHead('Parts', h('button.plain', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
+    return [pageHead('Parts', h('button.plain.w', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary.w', { type: 'button', onclick: add }, 'Add a part')),
       all.length > 0 && h('div.filters.three', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
         h('select', { 'aria-label': 'Filter by priority', onchange: e => { UI.priority = e.target.value; draw(); } }, ['All', ...Object.keys(PRIORITIES), ''].map(k => h('option', { value: k, selected: k === UI.priority }, k === 'All' ? 'All priorities' : k || 'No priority'))),
@@ -1840,7 +1872,7 @@ const PAGES = {
 
   reports() {
     const v = current(); if (!v) return noVehicle();
-    const all = vehicles(), rep = buildReport(UI.report, UI.scope === 'all' && all.length > 1 ? all : [v]);
+    const all = Vault.shareIn(v.id) ? [v] : vehicles(), rep = buildReport(UI.report, UI.scope === 'all' && all.length > 1 ? all : [v]);
     const pick = (name, val, title, text) => h('label.pick', h('input', { type: 'radio', name, value: val, checked: UI[name] === val, onchange: () => { UI[name] = val; render(); $(`input[name=${name}][value=${val}]`)?.focus(); } }), h('span', h('strong', title), text && h('small', text)));
     const canShare = !!navigator.canShare?.({ files: [new File(['a'], 'a.csv', { type: 'text/csv' })] });
     return [pageHead('Reports'), h('div.reportgrid',
@@ -1859,8 +1891,8 @@ const PAGES = {
     const v = current(); if (!v) return noVehicle();
     const list = sortOwners(Vault.list('owner', v.id)), add = () => openForm('owner');
     if (!list.length) return [pageHead('Owner history'), emptyState('No owners recorded', `Keep track of who had ${vehicleName(v)} before you, and how to reach them.`, 'Add an owner', add)];
-    return [pageHead('Owner history', h('button.primary', { type: 'button', onclick: add }, 'Add an owner')),
-      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
+    return [pageHead('Owner history', h('button.primary.w', { type: 'button', onclick: add }, 'Add an owner')),
+      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
         (o.from || o.to) && h('p.dates', [o.from && `Purchased ${niceDate(o.from)}`, o.to && `Sold ${niceDate(o.to)}`].filter(Boolean).join(' · ')),
         o.address && h('p.notes', o.address),
         (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') }, o.email)),
@@ -1877,11 +1909,11 @@ const PAGES = {
       box.replaceChildren(...(groups.size ? [...groups].map(([topic, list]) => h('section', h('h2', topic), h('ul.parts.videos', list.map(x => {
         const url = safeUrl(x.url);
         return h('li', h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, ''))),
-          h('button.link', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
+          h('button.link.w', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
       })))) : [h('p.hint', 'No videos match.')]));
     };
     draw();
-    return [pageHead('Video library', h('button.primary', { type: 'button', onclick: add }, 'Add a video')),
+    return [pageHead('Video library', h('button.primary.w', { type: 'button', onclick: add }, 'Add a video')),
       all.length > 5 || UI.vsearch ? h('input', { type: 'search', placeholder: 'Search videos', 'aria-label': 'Search videos', value: UI.vsearch, oninput: e => { UI.vsearch = e.target.value; draw(); } }) : null, box];
   },
 
@@ -2237,16 +2269,18 @@ function openMore() {
 function go(tab) { UI.tab = tab; render(); scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
 function render() {
   if (!Vault.isOpen) return;
-  const v = current(), all = vehicles();
+  const v = current(), all = vehicles(), theirs = sharedVehicles(), shared = v && Vault.shareIn(v.id), about = !['shops', 'settings'].includes(UI.tab);
+  document.body.classList.toggle('ro', about && !!v && Vault.readOnly(v));
   $('#app').className = 'open';
   const oldMain = $('main'), y = scrollY, had = document.activeElement;
   // Redrawing would otherwise drop keyboard and screen reader users back to the top of the page.
   const spot = had && $('#app').contains(had) && !had.matches('main') ? [had.tagName, had.getAttribute('aria-label') || had.textContent] : null;
-  const main = h('main', { tabindex: -1 }, PAGES[UI.tab]());
+  const main = h('main', { tabindex: -1 }, shared && about && UI.tab !== 'vehicle' && sharedBar(v), PAGES[UI.tab]());
   const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button' + (MAIN_TABS.has(k) ? '' : '.sec'), { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))),
     h('button.morebtn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-current': MAIN_TABS.has(UI.tab) ? null : 'page', onclick: openMore }, icon('more'), h('span', 'More')));
   const top = h('header.top', h('span.brand', 'Restoration Planner'),
-    all.length > 0 && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x)))),
+    v && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x))),
+        theirs.length > 0 && h('optgroup', { label: 'Shared with you' }, theirs.map(x => h('option', { value: x.id, selected: x.id === v.id }, `Shared: ${vehicleName(x)}`)))),
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);
@@ -2392,6 +2426,7 @@ async function fileKind(file) {
 
 // Encrypt and store the picked files. Returns the new records; problems are listed for the person.
 async function addFiles(files, allowed, extra) {
+  if (Vault.isOpen && current() && Vault.readOnly(current())) { toast('This shared vehicle is view only.'); return []; }
   if (!Vault.isOpen || !current()) { toast('The app locked before the files were added. Unlock it and choose them again.'); return []; }
   const added = [], problems = [], vehicleId = current().id;
   const { d, close } = openDialog(() => h('div.box.small', h('h2', 'Adding files'), h('p', { role: 'status' }, 'Encrypting…')), { onCancel: () => {} });
@@ -2456,7 +2491,7 @@ const mediaOf = v => Vault.list('file', v.id).filter(f => f.kind === 'image' || 
 
 function mediaSection(v) {
   const list = mediaOf(v);
-  return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
+  return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain.w', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
     list.length ? h('ul.media', list.map(f => h('li', h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)))))
       : h('p.hint', 'Keep before, during and after shots here. They are encrypted like everything else.'));
 }
@@ -2474,10 +2509,10 @@ function openMedia(v, id) {
     title.textContent = rec.caption || rec.name;
     const step = n => { id = list[(i + n + list.length) % list.length].id; show(); };
     bar.replaceChildren(...[list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(-1) }, 'Previous'), list.length > 1 && h('button.plain', { type: 'button', onclick: () => step(1) }, 'Next'),
-      h('button.plain', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && Vault.isOpen && await commit(Vault.patch(rec.id, { caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
-      rec.kind === 'image' && isHere(rec) && h('button.plain', { type: 'button', onclick: async () => { try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.patch(v.id, { icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
+      h('button.plain.w', { type: 'button', onclick: async () => { const c = await askText('Caption', rec.caption || '', 'Save'); if (c !== null && Vault.isOpen && await commit(Vault.patch(rec.id, { caption: c || undefined }))) show(); } }, rec.caption ? 'Edit caption' : 'Add caption'),
+      rec.kind === 'image' && isHere(rec) && h('button.plain.w', { type: 'button', onclick: async () => { try { const ic = await iconFrom(await Files.read(rec)); if (await commit(Vault.patch(v.id, { icon: ic }))) toast('Set as the vehicle icon'); } catch (e) { console.error(e); toast('Could not use that photo.'); } } }, 'Use as vehicle icon'),
       (isHere(rec) || Cloud.on) && h('button.plain', { type: 'button', onclick: () => saveCopy(rec) }, 'Save a copy'),
-      h('button.plain.dangertext', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
+      h('button.plain.dangertext.w', { type: 'button', onclick: async () => { turn++; free(); close(); await removeRecord(rec); } }, 'Delete')].filter(Boolean));
     const wait = h('p.hint', { role: 'status' }, 'Opening…');
     body.replaceChildren(wait);
     try {
@@ -2611,7 +2646,7 @@ async function openManual(rec) {
   }
 }
 const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();
@@ -2623,8 +2658,8 @@ PAGES.inventory = () => {
     const all = ready.map((p, n) => ({ id: newId(), t: 'inventory', vehicleId: v.id, partId: p.id, name: p.name, category: p.category, model: p.number, source: p.source, url: p.url, notes: p.notes, created: Date.now() + n }));
     if (await commit(Vault.putAll(all), `${all.length} ${all.length === 1 ? 'part' : 'parts'} copied into the inventory`)) render();
   };
-  const hint = ready.length > 0 && h('p.hint', `${ready.length} ${ready.length === 1 ? 'part is' : 'parts are'} marked Installed in your parts list. `, h('button.link', { type: 'button', onclick: bring }, 'Copy into inventory'));
-  if (!items.length && !manuals.length) return [pageHead('Current inventory'), emptyState('Nothing recorded yet', `List the parts and equipment already on ${vehicleName(v)}, such as a radio or winch, and attach their PDF manuals.`, 'Add an item', add), h('p', h('button.link', { type: 'button', onclick: upload }, 'Or upload a manual first')), hint];
+  const hint = ready.length > 0 && h('p.hint.w', `${ready.length} ${ready.length === 1 ? 'part is' : 'parts are'} marked Installed in your parts list. `, h('button.link', { type: 'button', onclick: bring }, 'Copy into inventory'));
+  if (!items.length && !manuals.length) return [pageHead('Current inventory'), emptyState('Nothing recorded yet', `List the parts and equipment already on ${vehicleName(v)}, such as a radio or winch, and attach their PDF manuals.`, 'Add an item', add), h('p', h('button.link.w', { type: 'button', onclick: upload }, 'Or upload a manual first')), hint];
   const box = h('div'), draw = () => {
     const q = UI.isearch.trim().toLowerCase(), groups = new Map();
     for (const i of items) {
@@ -2634,17 +2669,17 @@ PAGES.inventory = () => {
     }
     box.replaceChildren(...(groups.size ? [...groups].map(([g, list]) => h('section', h('h2', g), h('ul.parts.inv', list.map(([i, mine]) => {
       const url = safeUrl(i.url), facts = [['Brand', i.brand], ['Model', i.model], ['Serial', i.serial], ['Location', i.location], ['Installed', niceDate(i.installed)], ['Installed by', i.installer], ['Warranty until', niceDate(i.warranty)], ['Source', i.source]].filter(f => f[1]);
-      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
+      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
         facts.length > 0 && h('dl.facts', facts.map(([l, x]) => h('div', h('dt', l), h('dd', rich(x))))),
         url && h('p.pnotes', linkTo(url, 'Open link')), i.notes && h('p.pnotes', rich(i.notes)),
-        h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));
+        h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link.w', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));
     })))) : items.length ? [h('p.hint', 'No items match.')] : []));
   };
   draw();
   const names = new Map(items.map(i => [i.id, i.name]));
-  return [pageHead('Current inventory', h('button.primary', { type: 'button', onclick: add }, 'Add an item')), hint,
+  return [pageHead('Current inventory', h('button.primary.w', { type: 'button', onclick: add }, 'Add an item')), hint,
     items.length > 5 || UI.isearch ? h('input', { type: 'search', placeholder: 'Search inventory', 'aria-label': 'Search inventory', value: UI.isearch, oninput: e => { UI.isearch = e.target.value; draw(); } }) : null, box,
-    h('section', h('div.sechead', h('h2', 'All manuals'), h('button.plain', { type: 'button', onclick: upload }, 'Upload a manual')),
+    h('section', h('div.sechead', h('h2', 'All manuals'), h('button.plain.w', { type: 'button', onclick: upload }, 'Upload a manual')),
       manuals.length ? h('ul.parts.allmanuals', manuals.map(m => manualRow(v, m, names.get(m.parentId) ? `For ${names.get(m.parentId)}` : 'Not linked'))) : h('p.hint', 'PDF manuals you upload appear here, whether or not they are linked to an item.'))];
 };
 
@@ -2827,6 +2862,7 @@ function paintSection(v) {
     if (rec) await usePhoto(v, rec);
   };
   const button = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
+  if (!photo && Vault.readOnly(v)) return null;
   if (!photo) {
     return h('section.paintarea', head, h('p.hint', 'Upload a photo of your vehicle and see it in other colors. A clear shot from the side or a front corner works best.'),
       h('div.row', button('Upload a photo', upload, '.primary'), photosOf(v).length > 0 && button('Use a photo already here', () => choosePhoto(v))));
@@ -2843,7 +2879,7 @@ function paintSection(v) {
   const label = c => Paint.canvas?.setAttribute('aria-label', !mask || !isHex(c) ? 'Your vehicle in its original color' : `Your vehicle in ${PAINTS.find(p => p[1] === c)?.[0] || c}`);
   box.append(stage);
   if (mask) {
-    const chips = h('div.swatches', { role: 'group', 'aria-label': 'Exterior color' }), own = h('input', { type: 'color', value: isHex(photo.paint) ? photo.paint : '#b3121b', 'aria-label': 'Pick any color' }), name = h('p.paintname', { role: 'status' });
+    const chips = h('div.swatches.w', { role: 'group', 'aria-label': 'Exterior color' }), own = h('input', { type: 'color', value: isHex(photo.paint) ? photo.paint : '#b3121b', 'aria-label': 'Pick any color' }), name = h('p.paintname', { role: 'status' });
     let now = isHex(photo.paint) ? photo.paint : '', frame = 0;
     const show = c => {
       now = c; name.textContent = c ? PAINTS.find(p => p[1] === c)?.[0] || `Custom color ${c.toUpperCase()}` : 'Original color';
@@ -2859,12 +2895,12 @@ function paintSection(v) {
       ...PAINTS.map(([n, c]) => { const b = h('button', { type: 'button', 'data-c': c, 'aria-label': n, title: n, onclick: () => pick(c) }); b.style.backgroundColor = c; return b; }), ownBox);
     show(now);
     box.append(name, chips);
-    row.append(button('Save this picture', () => savePainted(v, now)), button('Fix the marked area', () => markBody(v, photo)));
+    row.append(button('Save this picture', () => savePainted(v, now)), button('Fix the marked area', () => markBody(v, photo), '.plain.w'));
   } else {
-    box.append(h('p', 'Next, show the app which parts are painted. You only do this once for each photo.'));
-    row.append(button('Mark the painted body', () => markBody(v, photo), '.primary'));
+    box.append(h('p.w', 'Next, show the app which parts are painted. You only do this once for each photo.'));
+    row.append(button('Mark the painted body', () => markBody(v, photo), '.primary.w'));
   }
-  row.append(button('Change photo', () => choosePhoto(v, upload)));
+  row.append(button('Change photo', () => choosePhoto(v, upload), '.plain.w'));
   box.append(row); draw();
   return h('section.paintarea', head, box);
 }
@@ -3022,14 +3058,14 @@ function dueNote(r) {
 function rentalSection(v, rentals, redraw) {
   const add = () => openForm('rental'), cost = rentalTotal(rentals);
   const sw = h('input', { type: 'checkbox', role: 'switch', checked: withRentals(), onchange: async e => { const p = Vault.setPref('rentals', e.target.checked); redraw(); await commit(p); } });
-  return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain', { type: 'button', onclick: add }, 'Add a tool rental')),
+  return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain.w', { type: 'button', onclick: add }, 'Add a tool rental')),
     !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
       h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
       h('ul.parts', sortRentals(rentals).map(r => { const st = r.status || 'Planned', late = dueNote(r);
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
           h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
           h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
-          h('select.status', { 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('select.status', { disabled: Vault.readOnly(r), 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),
           (reach(r) || r.address || r.notes) && h('div.pnotes', reach(r), r.address && h('p.notes', r.address), r.notes && h('p.notes', rich(r.notes))));
       }))]);
@@ -3171,6 +3207,7 @@ function readCode(raw, info = {}) {
 const PART_KEYS = ['name', 'number', 'category', 'source', 'url'];
 async function useCode(raw, info) {
   if (!Vault.isOpen || !raw.trim()) return;
+  if (Vault.readOnly(current())) { toast('This shared vehicle is view only.'); return; }
   const v = current(), got = readCode(raw, info), vin = raw.trim().toUpperCase().replace(/^I(?=.{17}$)/, '');
   if (got.other) { await notice('That code is not for a part', ['It holds something else, such as a Wi-Fi password or a contact.']); return; }
   if (/^[A-HJ-NPR-Z0-9]{17}$/.test(vin) && /[A-Z]/.test(vin) && /matches/i.test(vinHint(vin))) {
@@ -3492,6 +3529,205 @@ const Cloud = {
 addEventListener('online', () => Cloud.sync());
 addEventListener('focus', () => Cloud.poll());
 setInterval(() => Cloud.poll(), 60000);
+
+// ---- Sharing one vehicle with another person ----
+// A shared vehicle travels as an encrypted file. Each share has its own random key, which is locked with a long PIN the app
+// makes up, because someone who gets hold of the file could try short PINs as fast as they like.
+// On the other person's device every record gets a new id that starts with this share's prefix, so nothing in the file
+// can touch their own vehicles. Changes they send back have the prefix taken off again.
+const SHARE_TYPES = new Set(['vehicle', 'part', 'owner', 'video', 'inventory', 'rental', 'file']);
+const SHARE_REFS = ['vehicleId', 'partId', 'parentId', 'maskId', 'paintPhoto'];
+const FILE_FACTS = ['kind', 'mime', 'size', 'chunks', 'thumb', 'fk'];
+const groupPin = p => p.match(/.{1,4}/g).join(' ');
+const Shares = {
+  key: s => crypto.subtle.importKey('raw', unb64(s.key), 'AES-GCM', true, ['encrypt', 'decrypt']),
+  pin() { let p = ''; while (p.length < 12) for (const b of rand(16)) if (b < 250 && p.length < 12) p += b % 10; return p; },
+  // Everything kept under one vehicle, deletions included.
+  records: id => [...Vault.items.values()].filter(r => SHARE_TYPES.has(r.t) && (r.id === id || r.vehicleId === id)),
+  remap(r, fn) { const o = { ...r, id: fn(r.id) }; for (const k of SHARE_REFS) if (typeof o[k] === 'string') o[k] = fn(o[k]); return o; },
+
+  // The owner's copy goes out as 'share', and the other person's changes come back as 'return'.
+  async pack(s) {
+    const back = s.role === 'in', key = await this.key(s), pre = s.prefix || '', orig = id => pre && id.startsWith(pre) ? id.slice(pre.length) : id;
+    let list = this.records(s.vehicleId);
+    if (!back) list = list.filter(r => (r.t !== 'owner' || s.owners) && (r.t !== 'file' || s.files));
+    const names = [], parts = []; let missing = 0;
+    // Files that came from the owner are not sent back to them.
+    for (const f of list) {
+      if (f.t !== 'file' || f.del || (back && f.id.startsWith(pre))) continue;
+      if (!await bringHere(f, {}).catch(() => false)) { missing++; continue; }
+      for (const n of [...Files.names(f), ...(Files.keys.has(`${f.id}/t`) ? [`${f.id}/t`] : [])]) { const v = await DB.tx('readonly', x => x.get(n), 'files'); parts.push(new Blob([v.d])); names.push([n, v.d.byteLength]); UI.last = Date.now(); }
+    }
+    const data = await Crypt.seal(key, { kind: back ? 'return' : 'share', mode: s.mode, from: s.from, vehicleId: orig(s.vehicleId), items: list.map(r => this.remap(r, orig)) });
+    const head = { app: 'restoration-planner-share', v: 1, id: s.id, data, files: names };
+    if (!back) head.lock = (await Crypt.lockWith(key, s.pin)).meta;
+    return { missing, file: new File([JSON.stringify(head), '\n', ...parts], `${back ? 'vehicle-changes' : 'shared-vehicle'}-${today()}.txt`, { type: 'text/plain' }) };
+  },
+  async parse(file) {
+    const cut = await Vault.firstLine(file); let f; try { f = JSON.parse(await file.slice(0, cut < 0 ? file.size : cut).text()); } catch { f = null; }
+    if (f?.app === 'restoration-planner') throw new Error('That file is a backup. Open it in Settings, under Cloud backup.');
+    if (f?.app !== 'restoration-planner-share' || !/^[\w-]{8,64}$/.test(f.id) || typeof f.data?.ct !== 'string' || !Array.isArray(f.files)) throw new Error('That file is not a shared vehicle.');
+    if (f.v !== 1) throw new Error('That file was made by a newer version of the app. Update this app, then try again.');
+    f.source = file; f.start = cut + 1; return f;
+  },
+  async open(f, keyText) {
+    const d = await Crypt.open(await this.key({ key: keyText }), f.data);
+    if (!['share', 'return'].includes(d.kind) || !['read', 'write'].includes(d.mode) || !/^[\w-]{8,50}$/.test(d.vehicleId)) throw new Error('damaged');
+    // Only this one vehicle and what is kept under it are taken from the file.
+    d.items = [...cleanItems(d.items, true).values()].filter(r => SHARE_TYPES.has(r.t) && (r.t === 'vehicle' ? r.id === d.vehicleId && !r.del : r.vehicleId === d.vehicleId && r.id !== d.vehicleId));
+    d.from = String(d.from || 'Someone').slice(0, 60);
+    return d;
+  },
+  // Copies in uploaded files, re-encrypting each piece under the name it has here. Returns how many could not be read.
+  async takePieces(f, localId) {
+    let at = f.start; const bad = new Set();
+    for (const entry of f.files) {
+      const [name, len] = Array.isArray(entry) ? entry : [];
+      if (typeof name !== 'string' || !/^[\w-]{8,64}\/(\d+|t)$/.test(name) || !Number.isInteger(len) || len < 28 || len > Files.PIECE + 28) throw new Error('That file is damaged.');
+      const [id, n] = name.split('/'), rec = Vault.items.get(localId(id)), from = at, mine = `${rec?.id}/${n}`; at += len;
+      if (!rec || rec.del || rec.t !== 'file' || Files.keys.has(mine)) continue;
+      try {
+        const d = await f.source.slice(from, at).arrayBuffer(), k = await Files.key(rec.fk);
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12), additionalData: te.encode(name) }, k, d.slice(12));
+        await Files.put(mine, { at: Date.now(), d: await Files.seal(k, mine, plain) }); UI.last = Date.now();
+      } catch (e) { if (e.name === 'QuotaExceededError') throw e; bad.add(id); }
+    }
+    return bad.size;
+  },
+
+  // Puts the owner's copy on this device, or brings an earlier one up to date.
+  async receive(f, d, keyText, old) {
+    if (!d.items.some(r => r.t === 'vehicle')) throw new Error('That file is damaged.');
+    const pre = old ? old.prefix : `s${[...rand(4)].map(b => b.toString(16).padStart(2, '0')).join('')}-`, vid = pre + d.vehicleId;
+    const local = id => { const m = Vault.items.get(id); return m && m.vehicleId === vid ? id : pre + id; };
+    const got = new Map();
+    for (const r of d.items) { const o = this.remap(r, local); if (o.id.length <= 64 && !(o.del && !Vault.items.has(o.id))) got.set(o.id, o); }
+    mergeItems(Vault.items, got);
+    const now = Vault.items.get(f.id);
+    Vault.items.set(f.id, cleanRecord({ created: Date.now(), ...old, id: f.id, t: 'share', role: 'in', mode: d.mode, vehicleId: vid, prefix: pre, key: keyText, from: d.from, got: new Date().toISOString(), u: Math.max(Date.now(), now ? now.u + 1 : 0) }));
+    await Vault.save();
+    return { vid, bad: await this.takePieces(f, local) };
+  },
+  // Works out what the other person changed. Nothing outside this vehicle can be touched, whatever the file says.
+  incoming(s, d) {
+    const out = [], n = { added: 0, changed: 0, deleted: 0 };
+    for (let r of d.items) {
+      const m = Vault.items.get(r.id);
+      if (m && (m.t !== r.t || (m.t === 'vehicle' ? m.id : m.vehicleId) !== s.vehicleId || r.u <= m.u)) continue;
+      if (r.del && (!m || m.del)) continue;
+      if (m && !m.del && !r.del && r.t === 'file') { r = { ...r }; for (const k of FILE_FACTS) if (m[k] === undefined) delete r[k]; else r[k] = m[k]; }
+      n[r.del ? 'deleted' : !m || m.del ? 'added' : 'changed']++; out.push([r, m]);
+    }
+    return { out, n };
+  }
+};
+
+// ---- Sharing: the owner's side ----
+const accessName = m => m === 'write' ? 'Can view and edit' : 'Can only view';
+const sharesOf = v => Vault.list('share', v.id).filter(s => s.role === 'out').sort((a, b) => (a.created || 0) - (b.created || 0));
+const smallButton = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
+function shareVehicle(v) {
+  openDialog(close => {
+    const files = Vault.list('file', v.id), size = files.reduce((t, f) => t + (f.size || 0), 0), owners = Vault.list('owner', v.id).length;
+    const who = h('input', { type: 'text', required: true, maxlength: 60, autocomplete: 'off' }), from = h('input', { type: 'text', required: true, maxlength: 60, autocomplete: 'off', value: Vault.prefs.myName || '' }), err = h('p.error', { role: 'alert' }), b = h('button.primary', { type: 'submit' }, 'Share');
+    const pick = (val, title, text) => h('label.pick', h('input', { type: 'radio', name: 'access', value: val, checked: val === 'read' }), h('span', h('strong', title), h('small', text)));
+    const tick = (on, title, text) => { const i = h('input', { type: 'checkbox', checked: on }); return { i, el: h('label.pick', i, h('span', h('strong', title), h('small', text))) }; };
+    const f = tick(true, 'Include photos, videos and manuals', `${files.filter(x => x.kind !== 'mask').length} files, about ${fileSize(size)}`), o = tick(false, 'Include owner history', 'Names, addresses and phone numbers of the owners');
+    const form = h('form.box', { onsubmit: async () => {
+      if (!who.value.trim() || !from.value.trim()) { err.textContent = 'Enter both names.'; return; }
+      const mode = form.querySelector('input[name=access]:checked').value;
+      if (!await authorize('share this vehicle')) return;
+      const s = { id: newId(), t: 'share', role: 'out', vehicleId: v.id, mode, who: who.value.trim(), from: from.value.trim(), owners: owners && o.i.checked ? 'yes' : undefined, files: files.length && f.i.checked ? 'yes' : undefined, key: b64(rand(32)), pin: Shares.pin(), created: Date.now() };
+      Vault.setPref('myName', s.from).catch(() => {});
+      if (!await commit(Vault.put(s))) return;
+      close(); render(); await sendShare(s);
+    } }, h('header', h('h2', `Share ${vehicleName(v)}`)), h('div.scroll', h('div.fields', h('label.field', h('span', 'Who is it for?'), who), h('label.field', h('span', 'Your name, shown to them'), from)),
+      h('fieldset.picks', h('legend', 'What can they do?'), pick('read', 'Only view', 'They see everything you share but cannot change it.'), pick('write', 'View and edit', 'They can also add, change and delete, then send the changes back to you.')),
+      (files.length > 0 || owners > 0) && h('fieldset.picks', h('legend', 'What to share'), files.length > 0 && f.el, owners > 0 && o.el),
+      h('p.hint', 'Prices, the VIN and the license plate are part of the vehicle and are always shared. The other person needs this app and their own license key.')), err,
+      h('div.actions', smallButton('Cancel', close), b));
+    return form;
+  });
+}
+async function sendShare(s) {
+  if (!Vault.isOpen || !await authorize(s.role === 'in' ? 'send your changes' : 'share this vehicle')) return;
+  const { close } = openDialog(() => h('div.box.small', h('h2', 'Preparing the file'), h('p', { role: 'status' }, 'This can take a minute with large videos.')), { onCancel: () => {} });
+  let made; try { made = await Shares.pack(s); } catch (e) { console.error(e); toast('Could not prepare the file.'); return; } finally { close(); }
+  if (!Vault.isOpen) return;
+  const { file, missing } = made, out = s.role === 'out';
+  openDialog(c => {
+    const done = () => { commit(Vault.patch(s.id, { sent: new Date().toISOString() })).then(ok => { if (ok) render(); }); };
+    const send = async () => { if (isMobile && await share(file, 'Restoration Planner') === true) { done(); return; } if (!isMobile) { download(file); done(); toast(`Saved ${file.name}. Send it by email or message.`); } };
+    return h('div.box.small', h('h2', out ? `Ready for ${s.who}` : `Changes for ${s.from}`), h('p', `${file.name}, ${fileSize(file.size)}. It is encrypted.`),
+      out && [h('p', `${s.who} needs this PIN to open it the first time:`), h('p.licensekey.pin', groupPin(s.pin)), h('p.hint', 'Tell them the PIN by phone or in a separate message, not together with the file.')],
+      missing > 0 && h('p.error', `${missing} ${missing === 1 ? 'file is' : 'files are'} on another device and not included.`),
+      h('p.hint', out ? 'In the app they tap "Open a shared vehicle" on the Vehicle page and choose the file.' : `${s.from} opens it with "Open a shared vehicle" on their Vehicle page.`),
+      h('div.actions', smallButton('Close', c), out && smallButton('Copy PIN', () => copy(groupPin(s.pin), 'PIN')), smallButton(isMobile ? 'Send file' : 'Save file', send, '.primary')));
+  });
+}
+async function stopSharing(s) {
+  if (!await ask({ title: `Stop sharing with ${s.who}?`, text: 'You will not send them updates, and changes they send back will not open. The copy they already have stays on their device.', yes: 'Stop sharing', danger: true })) return;
+  if (await commit(Vault.remove([s.id]).done, 'Sharing stopped')) render();
+}
+function shareSection(v) {
+  const list = sharesOf(v); if (!list.length) return null;
+  return h('section.sharing', h('h2', 'Shared with'), h('ul.parts', list.map(s => h('li', h('div', h('strong', s.who), h('span.meta', s.sent ? `Last sent ${new Date(s.sent).toLocaleDateString()}` : 'Not sent yet')),
+    h('select.status', { 'aria-label': `What ${s.who} can do`, onchange: async e => { if (await commit(Vault.patch(s.id, { mode: e.target.value }), 'Changed. Send an update so their copy follows.')) render(); } }, ['read', 'write'].map(m => h('option', { value: m, selected: m === s.mode }, accessName(m)))),
+    h('div.row', smallButton(s.sent ? 'Send an update' : 'Send', () => sendShare(Vault.items.get(s.id))), smallButton('Stop', () => stopSharing(s), '.plain.dangertext'))))),
+    h('p.hint', 'They see your later changes when you send an update.'));
+}
+
+// ---- Sharing: opening a file, on either side ----
+async function openShared() {
+  const [file] = await pickFiles(); if (!file) return;
+  if (!Vault.isOpen) return;
+  try {
+    const f = await Shares.parse(file), known = Vault.items.get(f.id), s = known && !known.del && known.t === 'share' ? known : null;
+    if (s) {
+      let d; try { d = await Shares.open(f, s.key); } catch { throw new Error('That file is damaged. Ask for it to be sent again.'); }
+      if (s.role === 'out') { if (d.kind === 'share') throw new Error('That is the file you made. Open it on the other person\'s device.'); return await takeChanges(s, f, d); }
+      if (d.kind === 'return') throw new Error(`These are your own changes. Send the file to ${s.from}.`);
+      return await showReceived(await Shares.receive(f, d, s.key, s), 'Shared vehicle updated');
+    }
+    if (!f.lock) throw new Error('These changes are for a vehicle that is not shared from here, or sharing was stopped.');
+    if (!validHeader(f.lock)) throw new Error('That file is damaged.');
+    let got = null;
+    await askSecret({ title: 'Someone shared a vehicle with you', text: 'Enter the 12-digit PIN they gave you to see it.', label: 'Sharing PIN', yes: 'Open vehicle', numeric: true, plain: true, check: async p => {
+      try { const { dek } = await Crypt.unlockWith(f.lock, p.replace(/\D/g, ''), true), key = b64(await crypto.subtle.exportKey('raw', dek)); got = { key, d: await Shares.open(f, key) }; }
+      catch { return 'That PIN does not open this vehicle.'; } } });
+    if (!got || !Vault.isOpen) return;
+    if (got.d.kind !== 'share') throw new Error('That file is damaged.');
+    await showReceived(await Shares.receive(f, got.d, got.key, null), 'Shared vehicle added');
+  } catch (e) { console.error(e); if (Vault.isOpen && !e.why) await notice('That did not open', [e.name === 'QuotaExceededError' ? 'This device ran out of storage. The details are here, but some files are missing.' : e.message || 'The file could not be read.']); if (Vault.isOpen) render(); }
+}
+async function showReceived({ vid, bad }, msg) { linkedSoon(); UI.tab = 'vehicle'; await pickVehicle(vid); toast(bad ? `${msg}. ${bad} ${bad === 1 ? 'file' : 'files'} could not be read.` : msg); }
+async function takeChanges(s, f, d) {
+  const v = Vault.items.get(s.vehicleId); if (!v || v.del) throw new Error('That vehicle was deleted here.');
+  if (s.mode !== 'write') throw new Error(`${s.who} can only view this vehicle, so these changes were not taken.`);
+  const { out, n } = Shares.incoming(s, d);
+  if (!out.length) { toast(`Nothing new from ${s.who}`); return; }
+  const label = ([r, m]) => `${r.del ? 'Deleted' : !m || m.del ? 'Added' : 'Changed'}: ${(r.del ? m : r).t === 'vehicle' ? 'vehicle details' : (r.del ? m : r).caption || (r.del ? m : r).name || (r.del ? m : r).title || 'item'}`;
+  const yes = await new Promise(res => openDialog(close => h('div.box', h('header', h('h2', `Changes from ${s.who}`)), h('div.scroll', h('p', `${vehicleName(v)}: ${n.added} added, ${n.changed} changed, ${n.deleted} deleted.`), h('ul.plainlist.changes', out.slice(0, 200).map(x => h('li', label(x))))),
+    h('div.actions', smallButton('Cancel', () => { close(); res(false); }), smallButton('Accept changes', () => { close(); res(true); }, '.primary'))), { onCancel: c => { c(); res(false); } }));
+  if (!yes || !Vault.isOpen) return;
+  mergeItems(Vault.items, new Map(Shares.incoming(s, d).out.map(([r]) => [r.id, r]))); // Worked out again, in case something changed meanwhile.
+  await Vault.save();
+  const bad = await Shares.takePieces(f, id => id);
+  linkedSoon(); render(); toast(bad ? `Changes added. ${bad} ${bad === 1 ? 'file' : 'files'} could not be read.` : 'Changes added');
+}
+
+// ---- Sharing: the other person's side ----
+function sharedBar(v) {
+  const s = Vault.shareIn(v.id); if (!s) return null;
+  const write = s.mode === 'write';
+  return h('div.sharedbar', { role: 'note' }, h('div', h('strong.sharedtag', 'Shared vehicle'), h('p', `From ${s.from}. ${write ? 'You can view and edit it.' : 'View only.'}`), h('p.meta', `Received ${new Date(s.got || s.created).toLocaleDateString()}${write && s.sent ? `, changes sent ${new Date(s.sent).toLocaleDateString()}` : ''}`)),
+    h('div.row', write && smallButton('Send changes back', () => sendShare(Vault.items.get(s.id)), '.primary'), smallButton('Remove', () => leaveShared(v, s))));
+}
+async function leaveShared(v, s) {
+  if (!await ask({ title: `Remove ${vehicleName(v)}?`, text: `This takes the shared vehicle off your devices. ${s.from} keeps theirs.${s.mode === 'write' ? ' Changes you have not sent back are lost.' : ''} To see it again you need the file and PIN.`, yes: 'Remove', danger: true })) return;
+  if (await commit(Vault.forget(v.id), 'Shared vehicle removed')) render();
+}
+const openSharedLink = () => h('p.openshared', h('button.link', { type: 'button', onclick: openShared }, 'Open a shared vehicle'));
 
 // Runs last, once every screen is defined.
 'use strict';

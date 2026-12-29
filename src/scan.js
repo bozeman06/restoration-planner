@@ -97,6 +97,7 @@ function readCode(raw, info = {}) {
 const PART_KEYS = ['name', 'number', 'category', 'source', 'url'];
 async function useCode(raw, info) {
   if (!Vault.isOpen || !raw.trim()) return;
+  if (Vault.readOnly(current())) { toast('This shared vehicle is view only.'); return; }
   const v = current(), got = readCode(raw, info), vin = raw.trim().toUpperCase().replace(/^I(?=.{17}$)/, '');
   if (got.other) { await notice('That code is not for a part', ['It holds something else, such as a Wi-Fi password or a contact.']); return; }
   if (/^[A-HJ-NPR-Z0-9]{17}$/.test(vin) && /[A-Z]/.test(vin) && /matches/i.test(vinHint(vin))) {

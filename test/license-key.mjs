@@ -14,3 +14,5 @@ export const chromium = { launch: async o => {
   b.newContext = async (opts = {}) => { const { unlicensed, ...rest } = opts, c = await make(rest); if (!unlicensed) await c.addInitScript(k => { try { if (!localStorage.getItem('license')) localStorage.setItem('license', k); } catch { /* sandboxed frame */ } }, key); return c; };
   return b;
 } };
+// The version that is live now, for upgrade tests, made to trust the test pair.
+export const previous = () => { if (!fs.existsSync('/tmp/old.html')) return null; const pub = JSON.parse(fs.readFileSync('src/license-public.json')); return Buffer.from(fs.readFileSync('/tmp/old.html', 'utf8').replace(pub.x, pair.x).replace(pub.y, pair.y).replace(/script-src [^;]*;/, "script-src 'unsafe-inline' 'wasm-unsafe-eval';")); };

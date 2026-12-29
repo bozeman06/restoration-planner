@@ -87,8 +87,10 @@ const priorityDot = k => k && h('span.dot', { 'data-p': k, title: priorityName(k
 const byPriority = (a, b) => { const at = p => { const i = Object.keys(PRIORITIES).indexOf(priorityOf(p)); return i < 0 ? 9 : i; }, st = p => STATUSES.indexOf(p.status || 'Needed'); return at(a) - at(b) || st(a) - st(b) || a.name.localeCompare(b.name); };
 const newId = () => crypto.randomUUID();
 const byName = (a, b) => vehicleName(a).localeCompare(vehicleName(b));
-const vehicles = () => Vault.list('vehicle').sort(byName);
-function current() { const l = vehicles(); return l.find(v => v.id === Vault.prefs.vehicle) || l[0] || null; }
+// The person's own vehicles. Ones that other people shared are kept apart.
+const vehicles = () => Vault.list('vehicle').filter(v => !Vault.shareIn(v.id)).sort(byName);
+const sharedVehicles = () => Vault.list('vehicle').filter(v => Vault.shareIn(v.id)).sort(byName);
+function current() { const l = [...vehicles(), ...sharedVehicles()]; return l.find(v => v.id === Vault.prefs.vehicle) || l[0] || null; }
 
 // ---- Theme (kept outside the vault so the lock screen can use it) ----
 function applyTheme() {
@@ -114,6 +116,7 @@ function toast(msg, action, fn) {
 async function commit(p, ok) {
   try { await p; if (ok) toast(ok); linkedSoon(); return true; }
   catch (e) {
+    if (e.why === 'readonly') { toast('This shared vehicle is view only.'); return false; }
     if (e.why) return false; // Another window locked or erased the vault; the lock screen explains.
     console.error(e);
     const msg = 'Could not save on this device. Storage may be full or blocked.';
@@ -148,10 +151,10 @@ function ask({ title, text, yes, danger, typed }) {
   });
 }
 // Ask for a secret. `check` returns an error string, or nothing when it is accepted.
-function askSecret({ title, text, label, confirm, yes, numeric, check }) {
+function askSecret({ title, text, label, confirm, yes, numeric, plain, check }) {
   return new Promise(res => {
     openDialog(close => {
-      const mk = () => h('input', { type: 'password', autocomplete: 'off', inputmode: numeric ? 'numeric' : null, required: true });
+      const mk = () => h('input', { type: plain ? 'text' : 'password', autocomplete: 'off', inputmode: numeric ? 'numeric' : null, required: true });
       const a = mk(), b = confirm && mk(), err = h('p.error', { role: 'alert' }), go = h('button.primary', { type: 'submit' }, yes);
       return h('form.box.small', { onsubmit: async e => {
         e.preventDefault(); err.textContent = '';
@@ -237,7 +240,8 @@ function vinHint(v) {
 // `scan` adds a line of help on top and says what "add next" should do instead of opening an empty form.
 function openForm(type, rec, draft, preset) {
   const scan = preset?.next ? preset : null; if (scan) preset = null;
-  const def = FORMS[type], isNew = !rec, inputs = {}, errs = {};
+  const def = FORMS[type], isNew = !rec, inputs = {}, errs = {}, fixed = type !== 'shop' && Vault.readOnly(rec || (type === 'vehicle' ? null : { t: type, vehicleId: draft?.vehicleId || current().id }));
+  if (fixed && isNew) { toast('This shared vehicle is view only.'); return; }
   const base = rec || { id: newId(), t: type, ...(type === 'vehicle' || type === 'shop' ? {} : { vehicleId: draft?.vehicleId || current().id }), ...(type === 'part' ? { qty: 1, status: 'Needed', created: Date.now() } : type === 'rental' ? { status: 'Planned', created: Date.now() } : type === 'shop' ? { kind: 'Mechanic', created: Date.now() } : type === 'video' || type === 'inventory' ? { created: Date.now() } : {}), ...preset };
   const show = (f, r) => f.money ? (r[f.k] == null ? '' : (r[f.k] / 100).toFixed(2)) : r[f.k] == null ? '' : String(r[f.k]);
   const read = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
@@ -296,17 +300,18 @@ function openForm(type, rec, draft, preset) {
     if (again && scan) scan.next(); else if (again) openForm(type, null, null, preset);
   };
   const cancel = async close => {
-    if (JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
+    if (!fixed && JSON.stringify(read()) !== start() && !await ask({ title: 'Discard your changes?', text: 'What you typed in this form will be lost.', yes: 'Discard', danger: true })) return;
     UI.form = null; close();
   };
   const { d } = openDialog(close => h('form.box', { novalidate: true, onsubmit: e => { e.preventDefault(); save(close); } },
-    h('header', h('h2', isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
+    h('header', h('h2', fixed ? def.noun[0].toUpperCase() + def.noun.slice(1) : isNew ? `Add ${/^[aeio]/.test(def.noun) ? 'an ' + def.noun : 'a ' + def.noun}` : `Edit ${def.noun}`)),
     h('div.scroll', scan && h('p.scannote', scan.note), def.groups.map(([title, fields]) => h('fieldset', title && h('legend', title), h('div.fields', fields.map(field))))),
     h('p.error.formerr', { role: 'alert' }), h('div.actions',
-      !isNew && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); removeRecord(rec); } }, 'Delete'),
-      h('button.plain', { type: 'button', onclick: () => cancel(close) }, 'Cancel'),
+      !isNew && !fixed && h('button.plain.dangertext.left', { type: 'button', onclick: () => { UI.form = null; close(); type === 'vehicle' && Vault.shareIn(rec.id) ? leaveShared(rec, Vault.shareIn(rec.id)) : removeRecord(rec); } }, 'Delete'),
+      h('button.plain', { type: 'button', onclick: () => cancel(close) }, fixed ? 'Close' : 'Cancel'),
       isNew && def.again && h('button.plain', { type: 'button', onclick: () => save(close, true) }, scan ? 'Save, scan next' : 'Save, add next'),
-      h('button.primary', { type: 'submit' }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
+      h('button.primary', { type: 'submit', disabled: fixed, hidden: fixed }, 'Save'))), { onCancel: cancel, end: c => { UI.form = null; c(); } });
+  if (fixed) { for (const i of d.querySelectorAll('input, select, textarea, .chips button')) { i.disabled = true; i.removeAttribute('placeholder'); } return; }
   UI.form = { snapshot: () => JSON.stringify(read()) === start() ? null : { type, id: rec ? rec.id : null, vehicleId: base.vehicleId, values: read() } };
   if (isNew) d.querySelector('input').focus();
 }
@@ -314,7 +319,7 @@ function openForm(type, rec, draft, preset) {
 async function removeRecord(rec) {
   let ids = [rec.id], label = `${rec.caption || rec.name || rec.title || 'Item'} deleted`;
   if (rec.t === 'vehicle') {
-    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id)];
+    const kids = [...Vault.list('part', rec.id), ...Vault.list('owner', rec.id), ...Vault.list('video', rec.id), ...Vault.list('inventory', rec.id), ...Vault.list('rental', rec.id), ...Vault.list('file', rec.id), ...Vault.list('share', rec.id)];
     if (!await ask({ title: `Delete ${vehicleName(rec)}?`, text: `This also deletes everything saved under it: ${Vault.list('part', rec.id).length} parts, ${Vault.list('rental', rec.id).length} tool rentals, ${Vault.list('inventory', rec.id).length} inventory items, ${Vault.list('owner', rec.id).length} owner records, ${Vault.list('video', rec.id).length} video links and ${Vault.list('file', rec.id).filter(f => f.kind !== 'mask').length} uploaded files.`, yes: 'Delete vehicle', danger: true })) return;
     ids = ids.concat(kids.map(k => k.id)); label = `${vehicleName(rec)} deleted`;
   }
@@ -327,7 +332,7 @@ async function removeRecord(rec) {
 // ---- Pages ----
 function wearSection(v) {
   const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
-  const part = (title, list, none, value) => h('section', h('div.sechead', h('h2', title), h('button.plain', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
+  const part = (title, list, none, value) => Vault.readOnly(v) && !any(list) ? null : h('section', h('div.sechead', h('h2', title), h('button.plain.w', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
     any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
     part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
@@ -335,8 +340,8 @@ function wearSection(v) {
     part('Fluids', FLUIDS, 'Record the type and amount of engine oil, differential fluid and the other fluids.', x => x)];
 }
 function pageHead(title, ...actions) { return h('div.pagehead', h('h1', title), h('div.row', actions)); }
-function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary', { type: 'button', onclick: fn }, btn)); }
-function noVehicle() { return emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')); }
+function emptyState(title, text, btn, fn) { return h('div.empty', h('h2', title), h('p', text), btn && h('button.primary.w', { type: 'button', onclick: fn }, btn)); }
+function noVehicle() { return [emptyState('Add your first vehicle', 'Parts, owners and reports are all kept under a vehicle, so start there. You can add as many as you like.', 'Add a vehicle', () => openForm('vehicle')), openSharedLink()]; }
 const linkTo = (url, ...kids) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, kids);
 const rich = text => findLinks(text || '').map(p => p.url ? linkTo(p.url, p.text) : p.text);
 async function copy(text, what) { try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast(`Could not copy. The ${what} is ${text}`); } }
@@ -349,20 +354,24 @@ const PAGES = {
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
     const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
     const missing = specs.filter(s => !s[1]).length;
-    const all = vehicles();
-    return [all.length > 1 && h('ul.garage', { 'aria-label': 'Your vehicles' }, all.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x)))))),
-      h('div.pagehead', h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('button.primary', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit')),
+    const all = vehicles(), theirs = sharedVehicles(), mine = !Vault.shareIn(v.id);
+    const garage = (label, list, cls = '') => h('ul.garage' + cls, { 'aria-label': label }, list.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x), cls && h('small', `Shared by ${Vault.shareIn(x.id).from}`))))));
+    return [(all.length > 1 || theirs.length > 0) && [theirs.length > 0 && h('h2.garagehead', 'Your vehicles'), all.length ? garage('Your vehicles', all) : h('p.hint', 'None yet.'), theirs.length > 0 && [h('h2.garagehead', 'Shared with you'), garage('Shared with you', theirs, '.theirs')]],
+      sharedBar(v),
+      h('div.pagehead', Vault.readOnly(v) ? vehicleIcon(v, '.big') : h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('div.row', mine && h('button.plain', { type: 'button', onclick: () => shareVehicle(v) }, 'Share'), h('button.primary.w', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit'))),
       line && line !== vehicleName(v) && h('p.sub', line),
       h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
       h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
-      missing > 0 && h('p.hint', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      missing > 0 && h('p.hint.w', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
+      mine && shareSection(v),
       wearSection(v),
       paintSection(v),
       mediaSection(v),
       v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
       h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
         v.budget != null && (v.budget >= est ? `, ${money(v.budget - est)} left in budget` : `, ${money(est - v.budget)} over budget`), '. ',
-        h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list')))];
+        h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list'))),
+      openSharedLink()];
   },
 
   parts() {
@@ -381,8 +390,8 @@ const PAGES = {
         const url = safeUrl(p.url), st = p.status || 'Needed';
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
-          h('div.pstate', h('select.status', { 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
-            h('select.status.prio', { 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
+          h('div.pstate', h('select.status', { disabled: Vault.readOnly(p), 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+            h('select.status.prio', { disabled: Vault.readOnly(p), 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
           h('div.pcost', h('strong', money(lineTotal(p))), h('span.meta', `${p.qty ?? 1} × ${money(p.price)}`)),
           p.notes && h('p.pnotes', rich(p.notes)));
       })) : h('p.hint', 'No parts match. ', h('button.link', { type: 'button', onclick: () => { UI.search = ''; UI.status = UI.priority = 'All'; render(); } }, 'Show all parts')));
@@ -392,7 +401,7 @@ const PAGES = {
         h('div', h('span', 'Bought'), h('strong', money(t.bought))), h('div', h('span', 'Still to buy'), h('strong', money(t.left))), inc ? h('div', h('span', 'Tool rentals'), h('strong', money(rentCost))) : '');
     };
     draw();
-    return [pageHead('Parts', h('button.plain', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary', { type: 'button', onclick: add }, 'Add a part')),
+    return [pageHead('Parts', h('button.plain.w', { type: 'button', onclick: scanPart }, 'Scan a barcode'), all.length > 0 && h('button.primary.w', { type: 'button', onclick: add }, 'Add a part')),
       all.length > 0 && h('div.filters.three', h('input', { type: 'search', placeholder: 'Search parts', 'aria-label': 'Search parts', value: UI.search, oninput: e => { UI.search = e.target.value; draw(); } }),
         h('select', { 'aria-label': 'Filter by status', onchange: e => { UI.status = e.target.value; draw(); } }, ['All', ...STATUSES].map(s => h('option', { value: s, selected: s === UI.status }, s === 'All' ? 'All statuses' : s))),
         h('select', { 'aria-label': 'Filter by priority', onchange: e => { UI.priority = e.target.value; draw(); } }, ['All', ...Object.keys(PRIORITIES), ''].map(k => h('option', { value: k, selected: k === UI.priority }, k === 'All' ? 'All priorities' : k || 'No priority'))),
@@ -402,7 +411,7 @@ const PAGES = {
 
   reports() {
     const v = current(); if (!v) return noVehicle();
-    const all = vehicles(), rep = buildReport(UI.report, UI.scope === 'all' && all.length > 1 ? all : [v]);
+    const all = Vault.shareIn(v.id) ? [v] : vehicles(), rep = buildReport(UI.report, UI.scope === 'all' && all.length > 1 ? all : [v]);
     const pick = (name, val, title, text) => h('label.pick', h('input', { type: 'radio', name, value: val, checked: UI[name] === val, onchange: () => { UI[name] = val; render(); $(`input[name=${name}][value=${val}]`)?.focus(); } }), h('span', h('strong', title), text && h('small', text)));
     const canShare = !!navigator.canShare?.({ files: [new File(['a'], 'a.csv', { type: 'text/csv' })] });
     return [pageHead('Reports'), h('div.reportgrid',
@@ -421,8 +430,8 @@ const PAGES = {
     const v = current(); if (!v) return noVehicle();
     const list = sortOwners(Vault.list('owner', v.id)), add = () => openForm('owner');
     if (!list.length) return [pageHead('Owner history'), emptyState('No owners recorded', `Keep track of who had ${vehicleName(v)} before you, and how to reach them.`, 'Add an owner', add)];
-    return [pageHead('Owner history', h('button.primary', { type: 'button', onclick: add }, 'Add an owner')),
-      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
+    return [pageHead('Owner history', h('button.primary.w', { type: 'button', onclick: add }, 'Add an owner')),
+      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
         (o.from || o.to) && h('p.dates', [o.from && `Purchased ${niceDate(o.from)}`, o.to && `Sold ${niceDate(o.to)}`].filter(Boolean).join(' · ')),
         o.address && h('p.notes', o.address),
         (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') }, o.email)),
@@ -439,11 +448,11 @@ const PAGES = {
       box.replaceChildren(...(groups.size ? [...groups].map(([topic, list]) => h('section', h('h2', topic), h('ul.parts.videos', list.map(x => {
         const url = safeUrl(x.url);
         return h('li', h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, ''))),
-          h('button.link', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
+          h('button.link.w', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
       })))) : [h('p.hint', 'No videos match.')]));
     };
     draw();
-    return [pageHead('Video library', h('button.primary', { type: 'button', onclick: add }, 'Add a video')),
+    return [pageHead('Video library', h('button.primary.w', { type: 'button', onclick: add }, 'Add a video')),
       all.length > 5 || UI.vsearch ? h('input', { type: 'search', placeholder: 'Search videos', 'aria-label': 'Search videos', value: UI.vsearch, oninput: e => { UI.vsearch = e.target.value; draw(); } }) : null, box];
   },
 
@@ -799,16 +808,18 @@ function openMore() {
 function go(tab) { UI.tab = tab; render(); scrollTo(0, 0); $('main').focus({ preventScroll: true }); }
 function render() {
   if (!Vault.isOpen) return;
-  const v = current(), all = vehicles();
+  const v = current(), all = vehicles(), theirs = sharedVehicles(), shared = v && Vault.shareIn(v.id), about = !['shops', 'settings'].includes(UI.tab);
+  document.body.classList.toggle('ro', about && !!v && Vault.readOnly(v));
   $('#app').className = 'open';
   const oldMain = $('main'), y = scrollY, had = document.activeElement;
   // Redrawing would otherwise drop keyboard and screen reader users back to the top of the page.
   const spot = had && $('#app').contains(had) && !had.matches('main') ? [had.tagName, had.getAttribute('aria-label') || had.textContent] : null;
-  const main = h('main', { tabindex: -1 }, PAGES[UI.tab]());
+  const main = h('main', { tabindex: -1 }, shared && about && UI.tab !== 'vehicle' && sharedBar(v), PAGES[UI.tab]());
   const nav = h('nav', { 'aria-label': 'Pages' }, TABS.map(([k, l]) => h('button' + (MAIN_TABS.has(k) ? '' : '.sec'), { type: 'button', 'aria-current': k === UI.tab ? 'page' : null, onclick: () => go(k) }, icon(k), h('span', l))),
     h('button.morebtn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-current': MAIN_TABS.has(UI.tab) ? null : 'page', onclick: openMore }, icon('more'), h('span', 'More')));
   const top = h('header.top', h('span.brand', 'Restoration Planner'),
-    all.length > 0 && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x)))),
+    v && h('div.switch', vehicleIcon(v), h('select', { 'aria-label': 'Current vehicle', onchange: e => pickVehicle(e.target.value) }, all.map(x => h('option', { value: x.id, selected: x.id === v.id }, vehicleName(x))),
+        theirs.length > 0 && h('optgroup', { label: 'Shared with you' }, theirs.map(x => h('option', { value: x.id, selected: x.id === v.id }, `Shared: ${vehicleName(x)}`)))),
       h('button', { type: 'button', onclick: () => openForm('vehicle') }, 'Add vehicle')),
     Vault.meta.lock.mode !== 'none' && h('button.lockbtn', { type: 'button', 'aria-label': 'Lock the app', onclick: lockNow }, icon('lock')));
   $('#app').replaceChildren(top, nav, main);

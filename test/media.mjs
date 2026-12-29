@@ -1,5 +1,5 @@
 // Inventory, manuals, photos, videos, icons and full backups.
-import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
+import { chromium, previous } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
 const docs = path.resolve('test-build'), shots = path.resolve('shots'), fx = n => path.resolve('test/fixtures', n); fs.mkdirSync(shots, { recursive: true });
 let old = null;
 const srv = http.createServer((q, s) => { const f = path.join(docs, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f) || (old && q.url !== '/')) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(old || fs.readFileSync(f)); }).listen(0);
@@ -14,7 +14,7 @@ const dl = async (p, act) => { const [d] = await Promise.all([p.waitForEvent('do
 const isRed = async p => p.evaluate(() => { const c = document.querySelector('.pdfpage canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 100) n++; return n; });
 
 const p = await page();
-old = fs.existsSync('/tmp/old.html') ? fs.readFileSync('/tmp/old.html') : null;
+old = previous();
 await p.goto(url); await btn(p, 'Skip for now').click(); await btn(p, 'Add a vehicle').click(); await fill(p, { year: '1972', make: 'Chevrolet', model: 'C10' }); await btn(p, 'Save').click(); await p.getByText('Vehicle added').waitFor();
 await nav(p, 'Parts'); await btn(p, 'Add a part').click(); await fill(p, { name: 'Winch', number: 'W-9', price: '400' }); await p.locator('#f-status').selectOption('Installed'); await btn(p, 'Save').click(); await p.getByText('Part added').waitFor();
 await T('data from the published version survives the update', async () => { old = null; await p.reload(); await p.getByRole('heading', { name: '1972 Chevrolet C10' }).waitFor(); await nav(p, 'Inventory'); });

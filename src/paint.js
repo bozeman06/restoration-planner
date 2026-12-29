@@ -177,6 +177,7 @@ function paintSection(v) {
     if (rec) await usePhoto(v, rec);
   };
   const button = (label, fn, cls = '.plain') => h('button' + cls, { type: 'button', onclick: fn }, label);
+  if (!photo && Vault.readOnly(v)) return null;
   if (!photo) {
     return h('section.paintarea', head, h('p.hint', 'Upload a photo of your vehicle and see it in other colors. A clear shot from the side or a front corner works best.'),
       h('div.row', button('Upload a photo', upload, '.primary'), photosOf(v).length > 0 && button('Use a photo already here', () => choosePhoto(v))));
@@ -193,7 +194,7 @@ function paintSection(v) {
   const label = c => Paint.canvas?.setAttribute('aria-label', !mask || !isHex(c) ? 'Your vehicle in its original color' : `Your vehicle in ${PAINTS.find(p => p[1] === c)?.[0] || c}`);
   box.append(stage);
   if (mask) {
-    const chips = h('div.swatches', { role: 'group', 'aria-label': 'Exterior color' }), own = h('input', { type: 'color', value: isHex(photo.paint) ? photo.paint : '#b3121b', 'aria-label': 'Pick any color' }), name = h('p.paintname', { role: 'status' });
+    const chips = h('div.swatches.w', { role: 'group', 'aria-label': 'Exterior color' }), own = h('input', { type: 'color', value: isHex(photo.paint) ? photo.paint : '#b3121b', 'aria-label': 'Pick any color' }), name = h('p.paintname', { role: 'status' });
     let now = isHex(photo.paint) ? photo.paint : '', frame = 0;
     const show = c => {
       now = c; name.textContent = c ? PAINTS.find(p => p[1] === c)?.[0] || `Custom color ${c.toUpperCase()}` : 'Original color';
@@ -209,12 +210,12 @@ function paintSection(v) {
       ...PAINTS.map(([n, c]) => { const b = h('button', { type: 'button', 'data-c': c, 'aria-label': n, title: n, onclick: () => pick(c) }); b.style.backgroundColor = c; return b; }), ownBox);
     show(now);
     box.append(name, chips);
-    row.append(button('Save this picture', () => savePainted(v, now)), button('Fix the marked area', () => markBody(v, photo)));
+    row.append(button('Save this picture', () => savePainted(v, now)), button('Fix the marked area', () => markBody(v, photo), '.plain.w'));
   } else {
-    box.append(h('p', 'Next, show the app which parts are painted. You only do this once for each photo.'));
-    row.append(button('Mark the painted body', () => markBody(v, photo), '.primary'));
+    box.append(h('p.w', 'Next, show the app which parts are painted. You only do this once for each photo.'));
+    row.append(button('Mark the painted body', () => markBody(v, photo), '.primary.w'));
   }
-  row.append(button('Change photo', () => choosePhoto(v, upload)));
+  row.append(button('Change photo', () => choosePhoto(v, upload), '.plain.w'));
   box.append(row); draw();
   return h('section.paintarea', head, box);
 }

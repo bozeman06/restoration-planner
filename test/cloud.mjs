@@ -1,5 +1,5 @@
 // Dropbox sync against a stand-in server that follows the documented API, plus the Windows synced file.
-import { chromium } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
+import { chromium, previous } from './license-key.mjs'; import http from 'node:http'; import fs from 'node:fs'; import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import path from 'node:path'; import os from 'node:os';
 const docs = path.resolve('test-build'), shots = path.resolve('shots'), fx = n => path.resolve('test/fixtures', n); fs.mkdirSync(shots, { recursive: true });
 let old = null;
 const srv = http.createServer((q, s) => { const f = path.join(docs, q.url === '/' ? 'index.html' : path.basename(q.url)); if (!fs.existsSync(f) || (old && q.url !== '/')) { s.writeHead(404); return s.end(); } s.setHeader('content-type', { html: 'text/html', js: 'text/javascript', png: 'image/png' }[f.split('.').pop()] || 'application/manifest+json'); s.end(old || fs.readFileSync(f)); }).listen(0);
@@ -49,7 +49,7 @@ const car = async (p, name) => { await p.locator('nav').waitFor(); await btn(p, 
 const has = (p, name) => p.waitForFunction(n => Vault.list('vehicle').some(v => v.make === n), name);
 
 const pc = await page(), ph = await page({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true }); await wire(pc); await wire(ph);
-old = fs.existsSync('/tmp/old.html') ? fs.readFileSync('/tmp/old.html') : null;
+old = previous();
 await pc.goto(url); await btn(pc, 'Skip for now').click(); await car(pc, 'Chevrolet'); old = null; await pc.reload(); await pc.getByRole('heading', { name: 'Chevrolet' }).waitFor();
 await T('PC connects and saves encrypted data', async () => { await connect(pc, 'orange truck 72', true); assert(store.has('/planner-data.txt')); assert(!/Chevrolet|orange/.test(store.get('/planner-data.txt').d.toString('latin1'))); assert(!JSON.stringify(await pc.evaluate(() => DB.get('vault'))).includes('"refresh"')); });
 await T('phone with its own data connects and both sets merge', async () => { await ph.goto(url); await btn(ph, 'Skip for now').click(); await car(ph, 'Honda'); await connect(ph, 'orange truck 72'); await has(ph, 'Chevrolet'); });

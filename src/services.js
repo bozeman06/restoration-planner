@@ -17,14 +17,14 @@ function dueNote(r) {
 function rentalSection(v, rentals, redraw) {
   const add = () => openForm('rental'), cost = rentalTotal(rentals);
   const sw = h('input', { type: 'checkbox', role: 'switch', checked: withRentals(), onchange: async e => { const p = Vault.setPref('rentals', e.target.checked); redraw(); await commit(p); } });
-  return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain', { type: 'button', onclick: add }, 'Add a tool rental')),
+  return h('section.rentals', { 'aria-label': 'Tool rentals' }, h('div.sechead', h('h2', 'Tool rentals'), h('button.plain.w', { type: 'button', onclick: add }, 'Add a tool rental')),
     !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
       h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
       h('ul.parts', sortRentals(rentals).map(r => { const st = r.status || 'Planned', late = dueNote(r);
         return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
           h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
           h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
-          h('select.status', { 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
+          h('select.status', { disabled: Vault.readOnly(r), 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),
           (reach(r) || r.address || r.notes) && h('div.pnotes', reach(r), r.address && h('p.notes', r.address), r.notes && h('p.notes', rich(r.notes))));
       }))]);
