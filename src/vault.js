@@ -333,6 +333,26 @@ const Vault = {
   // The share a vehicle came from, or undefined for the person's own vehicles.
   shareIn(vehicleId) { return vehicleId ? this.list('share', vehicleId).find(s => s.role === 'in') : undefined; },
   readOnly(r) { return !!r && r.t !== 'share' && this.shareIn(r.t === 'vehicle' ? r.id : r.vehicleId)?.mode === 'read'; },
+  // Notes on a shared vehicle who other than its owner made each change: field by field for the vehicle itself (`marks`),
+  // and as a whole for everything under it (`by`). An edit by the owner takes the note off again.
+  marksOf(r) { try { const m = JSON.parse(r?.marks || '{}'); return m && typeof m === 'object' ? m : {}; } catch { return {}; } },
+  credit(rec, old, who) {
+    const o = { ...rec };
+    if (o.t === 'vehicle') {
+      const marks = this.marksOf(old);
+      for (const k of FIELDS.vehicle) if ((o[k] ?? '') !== (old?.[k] ?? '')) { if (who) marks[k] = who; else delete marks[k]; }
+      o.marks = Object.keys(marks).length ? JSON.stringify(marks) : undefined;
+    } else {
+      o.by = who || undefined;
+      o.byNew = who && (!old || old.del || (old.byNew && old.by === who)) ? 'yes' : undefined;
+    }
+    return o;
+  },
+  credited(rec) { const s = this.shareIn(rec.t === 'vehicle' ? rec.id : rec.vehicleId), old = this.items.get(rec.id); return s || old?.by || old?.marks ? this.credit(rec, old, s && (s.who || 'the other person')) : rec; },
+  clearMarks(vehicleId) {
+    for (const r of [...this.items.values()]) if (!r.del && (r.by || r.marks) && (r.id === vehicleId || r.vehicleId === vehicleId)) { const { by, byNew, marks, ...rest } = r; this.items.set(r.id, { ...rest, u: Math.max(Date.now(), r.u + 1) }); }
+    return this.save();
+  },
   refuse: () => Promise.reject(new VaultGone('readonly')),
   // Takes a shared vehicle and everything under it off this device.
   forget(vehicleId) {
@@ -342,7 +362,7 @@ const Vault = {
   put(rec) {
     if (this.readOnly(rec) || this.readOnly(this.items.get(rec.id))) return this.refuse();
     const old = this.items.get(rec.id);
-    this.items.set(rec.id, cleanRecord({ ...rec, u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
+    this.items.set(rec.id, cleanRecord({ ...this.credited(rec), u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
     return this.save();
   },
   // Change only the named fields of the record as it is now, not as it was when the screen was drawn.
@@ -350,7 +370,7 @@ const Vault = {
     const now = this.items.get(id);
     return now && !now.del ? this.put({ ...now, ...changes }) : Promise.resolve();
   },
-  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
+  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...this.credited(r), u: Date.now() })); return this.save(); },
   remove(ids) {
     if (ids.some(id => this.readOnly(this.items.get(id)))) return { gone: [], done: this.refuse() };
     const gone = [];

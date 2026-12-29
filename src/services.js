@@ -21,8 +21,8 @@ function rentalSection(v, rentals, redraw) {
     !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
       h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
       h('ul.parts', sortRentals(rentals).map(r => { const st = r.status || 'Planned', late = dueNote(r);
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
-          h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
+        return h('li' + tint(r), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
+          h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late), byline(r)),
           h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
           h('select.status', { disabled: Vault.readOnly(r), 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),

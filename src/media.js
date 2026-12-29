@@ -117,7 +117,7 @@ const mediaOf = v => Vault.list('file', v.id).filter(f => f.kind === 'image' || 
 function mediaSection(v) {
   const list = mediaOf(v);
   return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain.w', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
-    list.length ? h('ul.media', list.map(f => h('li', h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)))))
+    list.length ? h('ul.media', list.map(f => h('li' + tint(f), h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)), byline(f))))
       : h('p.hint', 'Keep before, during and after shots here. They are encrypted like everything else.'));
 }
 
@@ -270,8 +270,8 @@ async function openManual(rec) {
     pages.replaceChildren(h('p.hint', trouble || (e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.')));
   }
 }
-const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+const manualRow = (v, m, linked) => h('li' + tint(m), h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device'), m.by && [' · ', byline(m)]), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();
@@ -294,7 +294,7 @@ PAGES.inventory = () => {
     }
     box.replaceChildren(...(groups.size ? [...groups].map(([g, list]) => h('section', h('h2', g), h('ul.parts.inv', list.map(([i, mine]) => {
       const url = safeUrl(i.url), facts = [['Brand', i.brand], ['Model', i.model], ['Serial', i.serial], ['Location', i.location], ['Installed', niceDate(i.installed)], ['Installed by', i.installer], ['Warranty until', niceDate(i.warranty)], ['Source', i.source]].filter(f => f[1]);
-      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
+      return h('li' + tint(i), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name), byline(i)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
         facts.length > 0 && h('dl.facts', facts.map(([l, x]) => h('div', h('dt', l), h('dd', rich(x))))),
         url && h('p.pnotes', linkTo(url, 'Open link')), i.notes && h('p.pnotes', rich(i.notes)),
         h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link.w', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));

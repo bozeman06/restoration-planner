@@ -333,7 +333,7 @@ async function removeRecord(rec) {
 function wearSection(v) {
   const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
   const part = (title, list, none, value) => Vault.readOnly(v) && !any(list) ? null : h('section', h('div.sechead', h('h2', title), h('button.plain.w', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
-    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
+    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div' + (markOf(v, k) ? '.edited' : ''), h('dt', l), h('dd', value(v[k])), markLine(markOf(v, k))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
     part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
     part('Battery', BATTERY, 'Record the group size, cold cranking amps and terminal type, so the right battery is easy to buy.', x => x),
@@ -350,9 +350,9 @@ const PAGES = {
   vehicle() {
     const v = current(); if (!v) return noVehicle();
     const t = totals(Vault.list('part', v.id)), rent = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, est = t.all + rent, line = vehicleLine(v);
-    const tag = (label, val, extra, cls) => h('div.tag' + cls, h('span.taglabel', label), val ? h('strong', val) : h('em', 'Not entered'), extra && h('span.tagextra', extra),
+    const tag = (label, val, extra, cls, who) => h('div.tag' + cls, h('span.taglabel', label, who && ` · changed by ${who}`), val ? h('strong', val) : h('em', 'Not entered'), extra && h('span.tagextra', extra),
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
-    const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
+    const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k), markOf(v, k)]);
     const missing = specs.filter(s => !s[1]).length;
     const all = vehicles(), theirs = sharedVehicles(), mine = !Vault.shareIn(v.id);
     const garage = (label, list, cls = '') => h('ul.garage' + cls, { 'aria-label': label }, list.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x), cls && h('small', `Shared by ${Vault.shareIn(x.id).from}`))))));
@@ -360,14 +360,14 @@ const PAGES = {
       sharedBar(v),
       h('div.pagehead', Vault.readOnly(v) ? vehicleIcon(v, '.big') : h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('div.row', mine && h('button.plain', { type: 'button', onclick: () => shareVehicle(v) }, 'Share'), h('button.primary.w', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit'))),
       line && line !== vehicleName(v) && h('p.sub', line),
-      h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
-      h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
+      h('div.tags', tag('VIN', v.vin, null, '.vin', markOf(v, 'vin')), tag('License plate', v.plate, v.plateState, '.plate', markOf(v, 'plate') || markOf(v, 'plateState'))),
+      h('dl.specs', specs.filter(s => s[1]).map(([l, x, who]) => h('div' + (who ? '.edited' : ''), h('dt', l), h('dd', x), markLine(who)))),
       missing > 0 && h('p.hint.w', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
       mine && shareSection(v),
       wearSection(v),
       paintSection(v),
       mediaSection(v),
-      v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
+      v.notes && h('section' + (markOf(v, 'notes') ? '.edited' : ''), h('h2', 'Notes'), h('p.notes', rich(v.notes)), markLine(markOf(v, 'notes'))),
       h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
         v.budget != null && (v.budget >= est ? `, ${money(v.budget - est)} left in budget` : `, ${money(est - v.budget)} over budget`), '. ',
         h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list'))),
@@ -388,7 +388,7 @@ const PAGES = {
       list.sort(cmp);
       listBox.replaceChildren(!all.length ? emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add) : list.length ? h('ul.parts', list.map(p => {
         const url = safeUrl(p.url), st = p.status || 'Needed';
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
+        return h('li' + tint(p), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · ')), byline(p)),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
           h('div.pstate', h('select.status', { disabled: Vault.readOnly(p), 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
             h('select.status.prio', { disabled: Vault.readOnly(p), 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
@@ -431,11 +431,11 @@ const PAGES = {
     const list = sortOwners(Vault.list('owner', v.id)), add = () => openForm('owner');
     if (!list.length) return [pageHead('Owner history'), emptyState('No owners recorded', `Keep track of who had ${vehicleName(v)} before you, and how to reach them.`, 'Add an owner', add)];
     return [pageHead('Owner history', h('button.primary.w', { type: 'button', onclick: add }, 'Add an owner')),
-      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
+      h('ol.owners', list.map(o => h('li' + tint(o), h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
         (o.from || o.to) && h('p.dates', [o.from && `Purchased ${niceDate(o.from)}`, o.to && `Sold ${niceDate(o.to)}`].filter(Boolean).join(' · ')),
         o.address && h('p.notes', o.address),
         (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') }, o.email)),
-        o.notes && h('p.notes.muted', rich(o.notes)))))];
+        o.notes && h('p.notes.muted', rich(o.notes)), byline(o))))];
   },
 
   videos() {
@@ -447,7 +447,7 @@ const PAGES = {
       for (const x of all) if (!q || [x.title, x.topic, x.notes, x.url].some(s => s && s.toLowerCase().includes(q))) { const k = x.topic || 'Other videos'; groups.has(k) ? groups.get(k).push(x) : groups.set(k, [x]); }
       box.replaceChildren(...(groups.size ? [...groups].map(([topic, list]) => h('section', h('h2', topic), h('ul.parts.videos', list.map(x => {
         const url = safeUrl(x.url);
-        return h('li', h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, ''))),
+        return h('li' + tint(x), h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, '')), byline(x)),
           h('button.link.w', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
       })))) : [h('p.hint', 'No videos match.')]));
     };

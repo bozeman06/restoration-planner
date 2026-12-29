@@ -26,7 +26,7 @@ const Shares = {
       if (!await bringHere(f, {}).catch(() => false)) { missing++; continue; }
       for (const n of [...Files.names(f), ...(Files.keys.has(`${f.id}/t`) ? [`${f.id}/t`] : [])]) { const v = await DB.tx('readonly', x => x.get(n), 'files'); parts.push(new Blob([v.d])); names.push([n, v.d.byteLength]); UI.last = Date.now(); }
     }
-    const data = await Crypt.seal(key, { kind: back ? 'return' : 'share', mode: s.mode, from: s.from, vehicleId: orig(s.vehicleId), items: list.map(r => this.remap(r, orig)) });
+    const data = await Crypt.seal(key, { kind: back ? 'return' : 'share', mode: s.mode, from: s.from, who: s.who, vehicleId: orig(s.vehicleId), items: list.map(r => this.remap(r, orig)) });
     const head = { app: 'restoration-planner-share', v: 1, id: s.id, data, files: names };
     if (!back) head.lock = (await Crypt.lockWith(key, s.pin)).meta;
     return { missing, file: new File([JSON.stringify(head), '\n', ...parts], `${back ? 'vehicle-changes' : 'shared-vehicle'}-${today()}.txt`, { type: 'text/plain' }) };
@@ -43,7 +43,7 @@ const Shares = {
     if (!['share', 'return'].includes(d.kind) || !['read', 'write'].includes(d.mode) || !/^[\w-]{8,50}$/.test(d.vehicleId)) throw new Error('damaged');
     // Only this one vehicle and what is kept under it are taken from the file.
     d.items = [...cleanItems(d.items, true).values()].filter(r => SHARE_TYPES.has(r.t) && (r.t === 'vehicle' ? r.id === d.vehicleId && !r.del : r.vehicleId === d.vehicleId && r.id !== d.vehicleId));
-    d.from = String(d.from || 'Someone').slice(0, 60);
+    d.from = String(d.from || 'Someone').slice(0, 60); d.who = String(d.who || '').slice(0, 60);
     return d;
   },
   // Copies in uploaded files, re-encrypting each piece under the name it has here. Returns how many could not be read.
@@ -72,7 +72,7 @@ const Shares = {
     for (const r of d.items) { const o = this.remap(r, local); if (o.id.length <= 64 && !(o.del && !Vault.items.has(o.id))) got.set(o.id, o); }
     mergeItems(Vault.items, got);
     const now = Vault.items.get(f.id);
-    Vault.items.set(f.id, cleanRecord({ created: Date.now(), ...old, id: f.id, t: 'share', role: 'in', mode: d.mode, vehicleId: vid, prefix: pre, key: keyText, from: d.from, got: new Date().toISOString(), u: Math.max(Date.now(), now ? now.u + 1 : 0) }));
+    Vault.items.set(f.id, cleanRecord({ created: Date.now(), ...old, id: f.id, t: 'share', role: 'in', mode: d.mode, vehicleId: vid, prefix: pre, key: keyText, from: d.from, who: d.who, got: new Date().toISOString(), u: Math.max(Date.now(), now ? now.u + 1 : 0) }));
     await Vault.save();
     return { vid, bad: await this.takePieces(f, local) };
   },
@@ -84,7 +84,7 @@ const Shares = {
       if (m && (m.t !== r.t || (m.t === 'vehicle' ? m.id : m.vehicleId) !== s.vehicleId || r.u <= m.u)) continue;
       if (r.del && (!m || m.del)) continue;
       if (m && !m.del && !r.del && r.t === 'file') { r = { ...r }; for (const k of FILE_FACTS) if (m[k] === undefined) delete r[k]; else r[k] = m[k]; }
-      n[r.del ? 'deleted' : !m || m.del ? 'added' : 'changed']++; out.push([r, m]);
+      n[r.del ? 'deleted' : !m || m.del ? 'added' : 'changed']++; out.push([r.del ? r : cleanRecord(Vault.credit(r, m, s.who)), m]);
     }
     return { out, n };
   }
@@ -142,8 +142,15 @@ function shareSection(v) {
   return h('section.sharing', h('h2', 'Shared with'), h('ul.parts', list.map(s => h('li', h('div', h('strong', s.who), h('span.meta', s.sent ? `Last sent ${new Date(s.sent).toLocaleDateString()}` : 'Not sent yet')),
     h('select.status', { 'aria-label': `What ${s.who} can do`, onchange: async e => { if (await commit(Vault.patch(s.id, { mode: e.target.value }), 'Changed. Send an update so their copy follows.')) render(); } }, ['read', 'write'].map(m => h('option', { value: m, selected: m === s.mode }, accessName(m)))),
     h('div.row', smallButton(s.sent ? 'Send an update' : 'Send', () => sendShare(Vault.items.get(s.id))), smallButton('Stop', () => stopSharing(s), '.plain.dangertext'))))),
-    h('p.hint', 'They see your later changes when you send an update.'));
+    h('p.hint', 'They see your later changes when you send an update.'),
+    Shares.records(v.id).some(r => r.by || r.marks) && h('div.row.marked', h('p', 'Highlighted items were added or changed by someone you shared with.'), smallButton('Clear highlights', async () => { if (await commit(Vault.clearMarks(v.id), 'Highlights cleared')) render(); })));
 }
+
+// A light background and a name on whatever someone other than the owner added or changed.
+const tint = r => r.by ? '.edited' : '';
+const byline = r => r.by && h('span.byline', `${r.byNew ? 'Added' : 'Changed'} by ${r.by}`);
+const markOf = (v, k) => Vault.marksOf(v)[k];
+const markLine = who => who && h('span.byline', `Changed by ${who}`);
 
 // ---- Sharing: opening a file, on either side ----
 async function openShared() {

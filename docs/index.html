@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-90BNjqn6EkbcwvPkQ0i/5v4S0lnbgCgYZf1lVcV5W9A=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-K6o6ghnwz6iEq8MMTlwh6OmQo3yyc9xNvTGPe8SFpNM=' 'sha256-tn2QREIkKfYqEPZXCk9pY58LySEj+C2H5w7cQxY+9ko=' 'sha256-ROxvARAn7nd5E4a2bBSHal/CniC/BDPAfGcm//chK3I=' 'sha256-vYiAUXiibHKduMAQeltjDLkA7AcPTYx1KaPkVTCv1B0=' 'sha256-RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; font-src data:; manifest-src 'self'; worker-src 'self'; connect-src https://api.dropboxapi.com https://content.dropboxapi.com; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123f35"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Restoration"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -165,6 +165,7 @@ body{-webkit-user-select:none;user-select:none}input,textarea,select{-webkit-use
 .sharedbar{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center;justify-content:space-between;background:var(--recbg);border:2px solid var(--rec);border-radius:8px;padding:.7rem 1rem;margin-bottom:1.25rem}.sharedbar .meta{color:var(--ink)}.sharedtag{display:inline-block;background:var(--rec);color:var(--recbg);border-radius:4px;padding:.1rem .5rem;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}
 .sharing li{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:space-between}.sharing .status{width:auto}.sharing .meta{display:block}.licensekey.pin{font-size:1.4rem;text-align:center;letter-spacing:.06em}.openshared{margin-top:1.75rem}.changes{max-height:40vh;overflow-y:auto}
 .fields+.picks{margin-top:1.25rem}.hint+.garagehead{margin-top:1rem}.sharing .hint{margin-top:.5rem}.changes{margin-top:.75rem}
+.edited{background:color-mix(in srgb,var(--recbg) 65%,var(--panel))}.byline{display:block;font-size:.82rem;font-weight:600;color:var(--rec)}.specs .edited,section.edited{border-radius:6px;box-shadow:0 0 0 .4rem color-mix(in srgb,var(--recbg) 65%,var(--panel))}.owners .edited{border-radius:6px;padding-top:.5rem;padding-bottom:.75rem}.media .edited{border-radius:8px;padding:.3rem}.manuals .byline,.allmanuals .byline{display:inline}.marked{align-items:center;justify-content:space-between;margin-top:.5rem}
 </style></head>
 <body><div id="app"></div><div id="toast" role="status" popover="manual"></div><noscript>This app needs JavaScript.</noscript>
 <script type="text/plain" id="pdf-lib">/**
@@ -930,6 +931,26 @@ const Vault = {
   // The share a vehicle came from, or undefined for the person's own vehicles.
   shareIn(vehicleId) { return vehicleId ? this.list('share', vehicleId).find(s => s.role === 'in') : undefined; },
   readOnly(r) { return !!r && r.t !== 'share' && this.shareIn(r.t === 'vehicle' ? r.id : r.vehicleId)?.mode === 'read'; },
+  // Notes on a shared vehicle who other than its owner made each change: field by field for the vehicle itself (`marks`),
+  // and as a whole for everything under it (`by`). An edit by the owner takes the note off again.
+  marksOf(r) { try { const m = JSON.parse(r?.marks || '{}'); return m && typeof m === 'object' ? m : {}; } catch { return {}; } },
+  credit(rec, old, who) {
+    const o = { ...rec };
+    if (o.t === 'vehicle') {
+      const marks = this.marksOf(old);
+      for (const k of FIELDS.vehicle) if ((o[k] ?? '') !== (old?.[k] ?? '')) { if (who) marks[k] = who; else delete marks[k]; }
+      o.marks = Object.keys(marks).length ? JSON.stringify(marks) : undefined;
+    } else {
+      o.by = who || undefined;
+      o.byNew = who && (!old || old.del || (old.byNew && old.by === who)) ? 'yes' : undefined;
+    }
+    return o;
+  },
+  credited(rec) { const s = this.shareIn(rec.t === 'vehicle' ? rec.id : rec.vehicleId), old = this.items.get(rec.id); return s || old?.by || old?.marks ? this.credit(rec, old, s && (s.who || 'the other person')) : rec; },
+  clearMarks(vehicleId) {
+    for (const r of [...this.items.values()]) if (!r.del && (r.by || r.marks) && (r.id === vehicleId || r.vehicleId === vehicleId)) { const { by, byNew, marks, ...rest } = r; this.items.set(r.id, { ...rest, u: Math.max(Date.now(), r.u + 1) }); }
+    return this.save();
+  },
   refuse: () => Promise.reject(new VaultGone('readonly')),
   // Takes a shared vehicle and everything under it off this device.
   forget(vehicleId) {
@@ -939,7 +960,7 @@ const Vault = {
   put(rec) {
     if (this.readOnly(rec) || this.readOnly(this.items.get(rec.id))) return this.refuse();
     const old = this.items.get(rec.id);
-    this.items.set(rec.id, cleanRecord({ ...rec, u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
+    this.items.set(rec.id, cleanRecord({ ...this.credited(rec), u: Math.max(Date.now(), old ? old.u + 1 : 0) }));
     return this.save();
   },
   // Change only the named fields of the record as it is now, not as it was when the screen was drawn.
@@ -947,7 +968,7 @@ const Vault = {
     const now = this.items.get(id);
     return now && !now.del ? this.put({ ...now, ...changes }) : Promise.resolve();
   },
-  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...r, u: Date.now() })); return this.save(); },
+  putAll(recs) { if (recs.some(r => this.readOnly(r))) return this.refuse(); for (const r of recs) this.items.set(r.id, cleanRecord({ ...this.credited(r), u: Date.now() })); return this.save(); },
   remove(ids) {
     if (ids.some(id => this.readOnly(this.items.get(id)))) return { gone: [], done: this.refuse() };
     const gone = [];
@@ -1533,7 +1554,7 @@ function icon(name) {
 }
 
 // Filled in by build.mjs.
-const APP = { version: '1.13.0', released: '2026-12-29', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
+const APP = { version: '1.14.0', released: '2026-12-29', maker: 'Bozeman Enterprises LLC', web: 'https://bozeman06.github.io/restoration-planner/' };
 const UI = { tab: 'vehicle', search: '', status: 'All', priority: 'All', sort: 'category', report: 'parts', scope: 'one', vsearch: '', isearch: '', ssearch: '', service: '', linked: null, linkState: '', draft: null, fails: 0, last: Date.now() };
 const TABS = [['vehicle', 'Vehicle'], ['parts', 'Parts'], ['inventory', 'Inventory'], ['reports', 'Reports'], ['owners', 'Owners'], ['videos', 'Videos'], ['shops', 'Mechanics'], ['settings', 'Settings']];
 // Phones show these in the bottom bar and keep the rest under More.
@@ -1794,7 +1815,7 @@ async function removeRecord(rec) {
 function wearSection(v) {
   const edit = k => { openForm('vehicle', v); $('#f-' + k)?.focus(); }, any = list => list.some(([k]) => v[k]);
   const part = (title, list, none, value) => Vault.readOnly(v) && !any(list) ? null : h('section', h('div.sechead', h('h2', title), h('button.plain.w', { type: 'button', onclick: () => edit(list[0][0]) }, any(list) ? `Edit ${title.toLowerCase()}` : `Add ${title.toLowerCase()}`)),
-    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div', h('dt', l), h('dd', value(v[k]))))) : h('p.hint', none));
+    any(list) ? h('dl.specs', list.filter(([k]) => v[k]).map(([k, l]) => h('div' + (markOf(v, k) ? '.edited' : ''), h('dt', l), h('dd', value(v[k])), markLine(markOf(v, k))))) : h('p.hint', none));
   return [part('Tires', TIRES, 'Record the size printed on the sidewall, such as 235/75R15, and the app works out the height, width and sidewall.', x => { const facts = tireFacts(x); return [x, facts && h('span.meta', facts)]; }),
     part('Light bulbs', BULBS, 'Record the bulb numbers for your headlights, tail lights, fog lights, auxiliary lights and cab lights.', x => x),
     part('Battery', BATTERY, 'Record the group size, cold cranking amps and terminal type, so the right battery is easy to buy.', x => x),
@@ -1811,9 +1832,9 @@ const PAGES = {
   vehicle() {
     const v = current(); if (!v) return noVehicle();
     const t = totals(Vault.list('part', v.id)), rent = withRentals() ? rentalTotal(Vault.list('rental', v.id)) : 0, est = t.all + rent, line = vehicleLine(v);
-    const tag = (label, val, extra, cls) => h('div.tag' + cls, h('span.taglabel', label), val ? h('strong', val) : h('em', 'Not entered'), extra && h('span.tagextra', extra),
+    const tag = (label, val, extra, cls, who) => h('div.tag' + cls, h('span.taglabel', label, who && ` · changed by ${who}`), val ? h('strong', val) : h('em', 'Not entered'), extra && h('span.tagextra', extra),
       val && h('button.copy', { type: 'button', 'aria-label': `Copy ${label}`, onclick: () => copy(val, label) }, 'Copy'));
-    const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k)]);
+    const specs = VEHICLE_LABELS.map(([k, l]) => [l, vehicleValue(v, k), markOf(v, k)]);
     const missing = specs.filter(s => !s[1]).length;
     const all = vehicles(), theirs = sharedVehicles(), mine = !Vault.shareIn(v.id);
     const garage = (label, list, cls = '') => h('ul.garage' + cls, { 'aria-label': label }, list.map(x => h('li', h('button', { type: 'button', 'aria-current': x.id === v.id ? 'true' : null, onclick: () => pickVehicle(x.id) }, vehicleIcon(x), h('span', vehicleName(x), cls && h('small', `Shared by ${Vault.shareIn(x.id).from}`))))));
@@ -1821,14 +1842,14 @@ const PAGES = {
       sharedBar(v),
       h('div.pagehead', Vault.readOnly(v) ? vehicleIcon(v, '.big') : h('button.iconbtn', { type: 'button', 'aria-label': 'Change vehicle icon', onclick: () => chooseIcon(v) }, vehicleIcon(v, '.big'), h('span', 'Change')), h('h1', vehicleName(v)), h('div.row', mine && h('button.plain', { type: 'button', onclick: () => shareVehicle(v) }, 'Share'), h('button.primary.w', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Edit'))),
       line && line !== vehicleName(v) && h('p.sub', line),
-      h('div.tags', tag('VIN', v.vin, null, '.vin'), tag('License plate', v.plate, v.plateState, '.plate')),
-      h('dl.specs', specs.filter(s => s[1]).map(([l, x]) => h('div', h('dt', l), h('dd', x)))),
+      h('div.tags', tag('VIN', v.vin, null, '.vin', markOf(v, 'vin')), tag('License plate', v.plate, v.plateState, '.plate', markOf(v, 'plate') || markOf(v, 'plateState'))),
+      h('dl.specs', specs.filter(s => s[1]).map(([l, x, who]) => h('div' + (who ? '.edited' : ''), h('dt', l), h('dd', x), markLine(who)))),
       missing > 0 && h('p.hint.w', `${missing} ${missing === 1 ? 'detail is' : 'details are'} still blank. `, h('button.link', { type: 'button', onclick: () => openForm('vehicle', v) }, 'Fill them in')),
       mine && shareSection(v),
       wearSection(v),
       paintSection(v),
       mediaSection(v),
-      v.notes && h('section', h('h2', 'Notes'), h('p.notes', rich(v.notes))),
+      v.notes && h('section' + (markOf(v, 'notes') ? '.edited' : ''), h('h2', 'Notes'), h('p.notes', rich(v.notes)), markLine(markOf(v, 'notes'))),
       h('section', h('h2', 'Cost so far'), h('p.costline', h('strong', money(est)), ' estimated', rent > 0 && ` (${money(rent)} of it tool rentals)`, ', ', money(t.bought), ' of parts bought',
         v.budget != null && (v.budget >= est ? `, ${money(v.budget - est)} left in budget` : `, ${money(est - v.budget)} over budget`), '. ',
         h('button.link', { type: 'button', onclick: () => go('parts') }, 'Open parts list'))),
@@ -1849,7 +1870,7 @@ const PAGES = {
       list.sort(cmp);
       listBox.replaceChildren(!all.length ? emptyState('No parts yet', `List what ${vehicleName(v)} needs. The total adds up as you go.`, 'Add a part', add) : list.length ? h('ul.parts', list.map(p => {
         const url = safeUrl(p.url), st = p.status || 'Needed';
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · '))),
+        return h('li' + tint(p), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('part', p) }, priorityDot(priorityOf(p)), p.name), h('span.meta', [p.category, p.number && `No. ${p.number}`].filter(Boolean).join(' · ')), byline(p)),
           h('div.psource', p.source && h('span', rich(p.source)), url && linkTo(url, icon('link'), p.source ? 'Open link' : new URL(url).hostname.replace(/^www\./, ''))),
           h('div.pstate', h('select.status', { disabled: Vault.readOnly(p), 'data-s': st, 'aria-label': `Status of ${p.name}`, value: null, onchange: async e => { if (await commit(Vault.patch(p.id, { status: e.target.value }))) render(); } }, STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
             h('select.status.prio', { disabled: Vault.readOnly(p), 'aria-label': `Priority of ${p.name}`, onchange: async e => { if (await commit(Vault.patch(p.id, { priority: e.target.value || undefined }))) render(); } }, ['', ...Object.keys(PRIORITIES)].map(k => h('option', { value: k, title: priorityName(k), selected: k === priorityOf(p) }, k || 'Set priority')))),
@@ -1892,11 +1913,11 @@ const PAGES = {
     const list = sortOwners(Vault.list('owner', v.id)), add = () => openForm('owner');
     if (!list.length) return [pageHead('Owner history'), emptyState('No owners recorded', `Keep track of who had ${vehicleName(v)} before you, and how to reach them.`, 'Add an owner', add)];
     return [pageHead('Owner history', h('button.primary.w', { type: 'button', onclick: add }, 'Add an owner')),
-      h('ol.owners', list.map(o => h('li', h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
+      h('ol.owners', list.map(o => h('li' + tint(o), h('div.ohead', h('h2', o.name), h('button.link.w', { type: 'button', 'aria-label': `Edit ${o.name}`, onclick: () => openForm('owner', o) }, 'Edit')),
         (o.from || o.to) && h('p.dates', [o.from && `Purchased ${niceDate(o.from)}`, o.to && `Sold ${niceDate(o.to)}`].filter(Boolean).join(' · ')),
         o.address && h('p.notes', o.address),
         (o.phone || o.email) && h('p.contact', o.phone && h('a', { href: 'tel:' + o.phone.replace(/[^\d+*#,;]/g, '') }, o.phone), o.email && h('a', { href: 'mailto:' + encodeURIComponent(o.email).replace(/%40/g, '@') }, o.email)),
-        o.notes && h('p.notes.muted', rich(o.notes)))))];
+        o.notes && h('p.notes.muted', rich(o.notes)), byline(o))))];
   },
 
   videos() {
@@ -1908,7 +1929,7 @@ const PAGES = {
       for (const x of all) if (!q || [x.title, x.topic, x.notes, x.url].some(s => s && s.toLowerCase().includes(q))) { const k = x.topic || 'Other videos'; groups.has(k) ? groups.get(k).push(x) : groups.set(k, [x]); }
       box.replaceChildren(...(groups.size ? [...groups].map(([topic, list]) => h('section', h('h2', topic), h('ul.parts.videos', list.map(x => {
         const url = safeUrl(x.url);
-        return h('li', h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, ''))),
+        return h('li' + tint(x), h('div.pname', url ? h('a.vtitle', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('videos'), h('span', x.title)) : h('strong', x.title), url && h('span.meta', new URL(url).hostname.replace(/^www\./, '')), byline(x)),
           h('button.link.w', { type: 'button', 'aria-label': `Edit ${x.title}`, onclick: () => openForm('video', x) }, 'Edit'), x.notes && h('p.pnotes', rich(x.notes)));
       })))) : [h('p.hint', 'No videos match.')]));
     };
@@ -2492,7 +2513,7 @@ const mediaOf = v => Vault.list('file', v.id).filter(f => f.kind === 'image' || 
 function mediaSection(v) {
   const list = mediaOf(v);
   return h('section', h('div.sechead', h('h2', 'Photos and videos'), h('button.plain.w', { type: 'button', onclick: pickMedia }, 'Add photos or videos')),
-    list.length ? h('ul.media', list.map(f => h('li', h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)))))
+    list.length ? h('ul.media', list.map(f => h('li' + tint(f), h('button', { type: 'button', 'aria-label': `Open ${f.kind === 'video' ? 'video' : 'photo'} ${f.caption || f.name}`, onclick: () => openMedia(v, f.id) }, thumbImg(f), f.caption && h('span.cap', f.caption)), byline(f))))
       : h('p.hint', 'Keep before, during and after shots here. They are encrypted like everything else.'));
 }
 
@@ -2645,8 +2666,8 @@ async function openManual(rec) {
     pages.replaceChildren(h('p.hint', trouble || (e.name === 'PasswordException' ? 'This PDF has its own password. Save a copy to open it in another app.' : 'This PDF could not be shown here. Save a copy to open it in another app.')));
   }
 }
-const manualRow = (v, m, linked) => h('li', h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
-  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device')), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
+const manualRow = (v, m, linked) => h('li' + tint(m), h('button.manual', { type: 'button', onclick: () => openManual(m) }, icon('reports'), h('span', m.caption || m.name)),
+  h('span.meta', linked ? [linked, ' · '] : null, fileSize(m.size || 0), !isHere(m) && (Cloud.on ? ' · Downloads when opened' : ' · On another device'), m.by && [' · ', byline(m)]), h('button.link.w', { type: 'button', 'aria-label': `Edit manual ${m.caption || m.name}`, onclick: () => editManual(v, m) }, 'Edit'));
 
 PAGES.inventory = () => {
   const v = current(); if (!v) return noVehicle();
@@ -2669,7 +2690,7 @@ PAGES.inventory = () => {
     }
     box.replaceChildren(...(groups.size ? [...groups].map(([g, list]) => h('section', h('h2', g), h('ul.parts.inv', list.map(([i, mine]) => {
       const url = safeUrl(i.url), facts = [['Brand', i.brand], ['Model', i.model], ['Serial', i.serial], ['Location', i.location], ['Installed', niceDate(i.installed)], ['Installed by', i.installer], ['Warranty until', niceDate(i.warranty)], ['Source', i.source]].filter(f => f[1]);
-      return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
+      return h('li' + tint(i), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('inventory', i) }, i.name), byline(i)), h('button.link.w', { type: 'button', 'aria-label': `Edit ${i.name}`, onclick: () => openForm('inventory', i) }, 'Edit'),
         facts.length > 0 && h('dl.facts', facts.map(([l, x]) => h('div', h('dt', l), h('dd', rich(x))))),
         url && h('p.pnotes', linkTo(url, 'Open link')), i.notes && h('p.pnotes', rich(i.notes)),
         h('div.manuals', mine.length > 0 && h('ul', mine.map(m => manualRow(v, m))), h('button.link.w', { type: 'button', 'aria-label': `Add a manual for ${i.name}`, onclick: () => uploadManual(v, i.id) }, 'Add a manual')));
@@ -3062,8 +3083,8 @@ function rentalSection(v, rentals, redraw) {
     !rentals.length ? h('p', 'List tools you need to rent, who has them, and when they are due back.') : [
       h('label.switchrow', sw, h('span.track'), h('span', 'Include rentals in the total ', h('strong', money(cost)))),
       h('ul.parts', sortRentals(rentals).map(r => { const st = r.status || 'Planned', late = dueNote(r);
-        return h('li', h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
-          h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late)),
+        return h('li' + tint(r), h('div.pname', h('button.name', { type: 'button', onclick: () => openForm('rental', r) }, r.name),
+          h('span.meta', r.pickup || r.due ? [r.pickup && `Pick up ${niceDate(r.pickup)}`, r.due && `Return ${niceDate(r.due)}`].filter(Boolean).join(' · ') : 'No dates yet'), late && h('strong.late', late), byline(r)),
           h('div.psource', r.company && h('strong', r.company), r.contact && h('span', r.contact)),
           h('select.status', { disabled: Vault.readOnly(r), 'aria-label': `Status of ${r.name}`, onchange: async e => { if (await commit(Vault.patch(r.id, { status: e.target.value }))) render(); } }, RENTAL_STATUSES.map(s => h('option', { value: s, selected: s === st }, s))),
           h('div.pcost', h('strong', r.cost == null ? 'No cost' : money(r.cost)), r.deposit != null && h('span.meta', `${money(r.deposit)} deposit`)),
@@ -3558,7 +3579,7 @@ const Shares = {
       if (!await bringHere(f, {}).catch(() => false)) { missing++; continue; }
       for (const n of [...Files.names(f), ...(Files.keys.has(`${f.id}/t`) ? [`${f.id}/t`] : [])]) { const v = await DB.tx('readonly', x => x.get(n), 'files'); parts.push(new Blob([v.d])); names.push([n, v.d.byteLength]); UI.last = Date.now(); }
     }
-    const data = await Crypt.seal(key, { kind: back ? 'return' : 'share', mode: s.mode, from: s.from, vehicleId: orig(s.vehicleId), items: list.map(r => this.remap(r, orig)) });
+    const data = await Crypt.seal(key, { kind: back ? 'return' : 'share', mode: s.mode, from: s.from, who: s.who, vehicleId: orig(s.vehicleId), items: list.map(r => this.remap(r, orig)) });
     const head = { app: 'restoration-planner-share', v: 1, id: s.id, data, files: names };
     if (!back) head.lock = (await Crypt.lockWith(key, s.pin)).meta;
     return { missing, file: new File([JSON.stringify(head), '\n', ...parts], `${back ? 'vehicle-changes' : 'shared-vehicle'}-${today()}.txt`, { type: 'text/plain' }) };
@@ -3575,7 +3596,7 @@ const Shares = {
     if (!['share', 'return'].includes(d.kind) || !['read', 'write'].includes(d.mode) || !/^[\w-]{8,50}$/.test(d.vehicleId)) throw new Error('damaged');
     // Only this one vehicle and what is kept under it are taken from the file.
     d.items = [...cleanItems(d.items, true).values()].filter(r => SHARE_TYPES.has(r.t) && (r.t === 'vehicle' ? r.id === d.vehicleId && !r.del : r.vehicleId === d.vehicleId && r.id !== d.vehicleId));
-    d.from = String(d.from || 'Someone').slice(0, 60);
+    d.from = String(d.from || 'Someone').slice(0, 60); d.who = String(d.who || '').slice(0, 60);
     return d;
   },
   // Copies in uploaded files, re-encrypting each piece under the name it has here. Returns how many could not be read.
@@ -3604,7 +3625,7 @@ const Shares = {
     for (const r of d.items) { const o = this.remap(r, local); if (o.id.length <= 64 && !(o.del && !Vault.items.has(o.id))) got.set(o.id, o); }
     mergeItems(Vault.items, got);
     const now = Vault.items.get(f.id);
-    Vault.items.set(f.id, cleanRecord({ created: Date.now(), ...old, id: f.id, t: 'share', role: 'in', mode: d.mode, vehicleId: vid, prefix: pre, key: keyText, from: d.from, got: new Date().toISOString(), u: Math.max(Date.now(), now ? now.u + 1 : 0) }));
+    Vault.items.set(f.id, cleanRecord({ created: Date.now(), ...old, id: f.id, t: 'share', role: 'in', mode: d.mode, vehicleId: vid, prefix: pre, key: keyText, from: d.from, who: d.who, got: new Date().toISOString(), u: Math.max(Date.now(), now ? now.u + 1 : 0) }));
     await Vault.save();
     return { vid, bad: await this.takePieces(f, local) };
   },
@@ -3616,7 +3637,7 @@ const Shares = {
       if (m && (m.t !== r.t || (m.t === 'vehicle' ? m.id : m.vehicleId) !== s.vehicleId || r.u <= m.u)) continue;
       if (r.del && (!m || m.del)) continue;
       if (m && !m.del && !r.del && r.t === 'file') { r = { ...r }; for (const k of FILE_FACTS) if (m[k] === undefined) delete r[k]; else r[k] = m[k]; }
-      n[r.del ? 'deleted' : !m || m.del ? 'added' : 'changed']++; out.push([r, m]);
+      n[r.del ? 'deleted' : !m || m.del ? 'added' : 'changed']++; out.push([r.del ? r : cleanRecord(Vault.credit(r, m, s.who)), m]);
     }
     return { out, n };
   }
@@ -3674,8 +3695,15 @@ function shareSection(v) {
   return h('section.sharing', h('h2', 'Shared with'), h('ul.parts', list.map(s => h('li', h('div', h('strong', s.who), h('span.meta', s.sent ? `Last sent ${new Date(s.sent).toLocaleDateString()}` : 'Not sent yet')),
     h('select.status', { 'aria-label': `What ${s.who} can do`, onchange: async e => { if (await commit(Vault.patch(s.id, { mode: e.target.value }), 'Changed. Send an update so their copy follows.')) render(); } }, ['read', 'write'].map(m => h('option', { value: m, selected: m === s.mode }, accessName(m)))),
     h('div.row', smallButton(s.sent ? 'Send an update' : 'Send', () => sendShare(Vault.items.get(s.id))), smallButton('Stop', () => stopSharing(s), '.plain.dangertext'))))),
-    h('p.hint', 'They see your later changes when you send an update.'));
+    h('p.hint', 'They see your later changes when you send an update.'),
+    Shares.records(v.id).some(r => r.by || r.marks) && h('div.row.marked', h('p', 'Highlighted items were added or changed by someone you shared with.'), smallButton('Clear highlights', async () => { if (await commit(Vault.clearMarks(v.id), 'Highlights cleared')) render(); })));
 }
+
+// A light background and a name on whatever someone other than the owner added or changed.
+const tint = r => r.by ? '.edited' : '';
+const byline = r => r.by && h('span.byline', `${r.byNew ? 'Added' : 'Changed'} by ${r.by}`);
+const markOf = (v, k) => Vault.marksOf(v)[k];
+const markLine = who => who && h('span.byline', `Changed by ${who}`);
 
 // ---- Sharing: opening a file, on either side ----
 async function openShared() {
